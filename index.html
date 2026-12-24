@@ -1,0 +1,3099 @@
+<!-- 晶雪圣诞 · 单文件离线版 | 双击即可打开，所有绘制与交互均在本文件内完成，无任何外部请求。 -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040912">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="一棵由透明冰晶颗粒构成的圣诞树。点击开启，看星尘旋入、光带盘绕、星芒点亮。">
+  <title>晶雪圣诞 · 透明冰晶圣诞树</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307111f'/%3E%3Cpath d='M32 8l5.6 18.4L56 32l-18.4 5.6L32 56l-5.6-18.4L8 32l18.4-5.6z' fill='%23d9f1ff'/%3E%3C/svg%3E">
+  <style>
+:root {
+  --ink: #040912;
+  --ice: #e8f4ff;
+  --ice-soft: rgba(204, 228, 252, .84);
+  --ice-muted: rgba(153, 183, 216, .68);
+  --line: rgba(171, 212, 250, .16);
+  --gold: #f4d7a6;
+  --gold-soft: rgba(244, 215, 166, .86);
+  --font-display: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-serif: "Palatino Linotype", "Baskerville Old Face", "Baskerville", Georgia, serif;
+  --font-sans: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  --pad-bottom: max(20px, calc(env(safe-area-inset-bottom) + 16px));
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--ice);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
+}
+
+button { font: inherit; color: inherit; }
+::selection { background: rgba(139, 200, 255, .28); color: #fff; }
+
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ─────────────────────────────  Stage  ───────────────────────────── */
+
+.site {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: #040912;
+  color: var(--ice);
+  transition: background-color .6s ease;
+}
+
+.site[data-view="night"] {
+  background:
+    radial-gradient(ellipse 52% 66% at 50% 46%, rgba(34, 67, 116, .42) 0%, rgba(17, 38, 73, .27) 38%, rgba(5, 11, 22, 0) 72%),
+    radial-gradient(ellipse 95% 70% at 50% 105%, rgba(11, 26, 48, .42) 0%, rgba(5, 10, 19, 0) 65%),
+    linear-gradient(180deg, #050a14 0%, #07111f 47%, #040810 100%);
+}
+
+.site[data-view="checker"] {
+  background-color: #131c29;
+  background-image: conic-gradient(#1a2534 25%, #111925 0 50%, #1a2534 0 75%, #111925 0);
+  background-size: 28px 28px;
+  background-position: center center;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity .55s ease;
+}
+
+.site[data-view="checker"] .backdrop { opacity: 0; }
+
+/* A film of grain only — no landscape, no sky, no scenery. */
+.backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.62'/%3E%3C/svg%3E");
+  opacity: .038;
+  mix-blend-mode: soft-light;
+}
+
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 78% at 50% 48%, rgba(2, 5, 12, 0) 44%, rgba(2, 5, 11, .56) 100%);
+}
+
+.experience {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.tree-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.site.is-ready .tree-canvas { cursor: grab; }
+.site.is-dragging .tree-canvas { cursor: grabbing; }
+
+/* The canvas is a full-viewport interactive surface; a page-wide focus ring
+   reads as an accidental border, so focus is indicated on the toolbar
+   buttons instead. Keyboard shortcuts remain global and always available. */
+
+/* ─────────────────────────────  Toolbar  ───────────────────────────── */
+
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: var(--pad-bottom);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 20px);
+  padding: 5px;
+  border: 1px solid rgba(169, 210, 249, .14);
+  border-radius: 999px;
+  background: rgba(7, 16, 29, .58);
+  box-shadow: 0 16px 52px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .055);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 14px);
+  transition: opacity .6s ease, transform .7s var(--ease-out);
+}
+
+.site.is-ready .toolbar {
+  opacity: .9;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.site.is-ready .toolbar:hover,
+.site.is-ready .toolbar:focus-within { opacity: 1; }
+
+.site.has-entered.is-generating .toolbar {
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  pointer-events: none;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: none;
+  margin: 0;
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(220, 237, 255, .86);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .22s ease, color .22s ease, transform .15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tool svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .82;
+}
+
+.tool:hover { background: rgba(159, 211, 255, .10); color: #fff; }
+.tool:active { transform: scale(.965); }
+
+.tool:focus-visible {
+  outline: 1.5px solid rgba(192, 228, 255, .82);
+  outline-offset: 2px;
+}
+
+.tool[aria-pressed="true"] {
+  background: rgba(246, 216, 166, .13);
+  color: #ffe5be;
+}
+
+.tool--gold { color: rgba(255, 231, 196, .91); }
+.tool--gold:hover { background: rgba(246, 216, 166, .12); color: #fff2dd; }
+.tool.is-busy { opacity: .55; pointer-events: none; }
+.tool.is-busy svg { animation: spin 1.1s linear infinite; }
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pad-bottom) + 66px);
+  z-index: 9;
+  max-width: calc(100vw - 32px);
+  padding: 9px 16px;
+  border: 1px solid rgba(166, 214, 255, .18);
+  border-radius: 999px;
+  background: rgba(8, 19, 35, .8);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .3);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #eaf6ff;
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: .08em;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition: opacity .3s ease, transform .35s var(--ease-out);
+}
+
+.toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+/* ─────────────────────────────  Intro  ───────────────────────────── */
+
+/* 封面不另起一张背景：沿用树后的同一片暗蓝夜色，只把「点击开启」做成一枚
+   圆形水面按钮。水波由四道错相的细环从圆边向外扩散，没有标题、标语或装饰徽章。 */
+
+.intro {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity .72s ease,
+    transform 1.05s var(--ease-out),
+    visibility 0s linear 0s;
+}
+
+.intro.is-leaving {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.035);
+  pointer-events: none;
+  transition:
+    opacity .72s ease,
+    transform 1.05s var(--ease-out),
+    visibility 0s linear .76s;
+}
+
+.intro[hidden] { display: none; }
+
+.intro__inner {
+  --pool: clamp(122px, 26vmin, 164px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0 20px;
+  text-align: center;
+}
+
+.ripple-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--pool);
+  height: var(--pool);
+  isolation: isolate;
+  opacity: 0;
+  animation: rippleIn 1.05s var(--ease-out) .12s forwards;
+}
+
+.ripple {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: rippleOut 5.8s cubic-bezier(.19, .6, .26, 1) infinite;
+  animation-delay: calc(var(--i, 0) * -1.45s);
+}
+
+.ripple:nth-child(1) { --i: 0; }
+.ripple:nth-child(2) { --i: 1; }
+.ripple:nth-child(3) { --i: 2; }
+.ripple:nth-child(4) { --i: 3; }
+
+.ripple::before,
+.ripple::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.ripple::before {
+  inset: 0;
+  border: .75px solid rgba(164, 215, 255, .38);
+  box-shadow: 0 0 14px rgba(104, 178, 248, .14);
+}
+
+.ripple::after {
+  inset: -.5px;
+  background: conic-gradient(
+    from 204deg,
+    rgba(238, 248, 255, 0) 0deg,
+    rgba(238, 248, 255, .94) 22deg,
+    rgba(176, 221, 255, .38) 58deg,
+    rgba(130, 189, 245, 0) 124deg,
+    rgba(130, 189, 245, 0) 236deg,
+    rgba(184, 225, 255, .28) 280deg,
+    rgba(238, 248, 255, 0) 324deg,
+    rgba(238, 248, 255, 0) 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.15px), #000 calc(100% - .8px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1.15px), #000 calc(100% - .8px));
+}
+
+.ring-btn {
+  --thickness: calc(var(--pool) * .062);
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  filter: drop-shadow(0 0 12px rgba(112, 180, 248, .24));
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .35s var(--ease-out), filter .35s ease;
+}
+
+.ring-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: var(--thickness);
+  background: conic-gradient(
+    from 208deg,
+    rgba(230, 244, 255, .94) 0deg,
+    rgba(142, 196, 247, .90) 102deg,
+    rgba(191, 223, 252, .84) 202deg,
+    rgba(128, 182, 235, .88) 300deg,
+    rgba(230, 244, 255, .94) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.ring-btn__label {
+  position: relative;
+  z-index: 1;
+  padding-left: .4em;
+  font-family: var(--font-sans);
+  font-size: clamp(13px, 1.65vmin, 15px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: .4em;
+  color: rgba(224, 240, 255, .86);
+  pointer-events: none;
+  transition: color .3s ease;
+}
+
+.ring-btn:hover,
+.ring-btn:focus-visible {
+  transform: scale(1.035);
+  filter: drop-shadow(0 0 18px rgba(126, 192, 255, .36)) brightness(1.1);
+}
+
+.ring-btn:hover .ring-btn__label,
+.ring-btn:focus-visible .ring-btn__label { color: rgba(244, 250, 255, .98); }
+
+.ring-btn:active {
+  transform: scale(.965);
+  transition-duration: .12s;
+}
+
+.ring-btn:focus-visible {
+  outline: 1.5px solid rgba(197, 230, 255, .88);
+  outline-offset: 9px;
+}
+
+.noscript {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #050a14;
+  color: var(--ice-soft);
+  font-size: 14px;
+  letter-spacing: .08em;
+  line-height: 1.8;
+  text-align: center;
+}
+
+/* ─────────────────────────────  Motion  ───────────────────────────── */
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@keyframes rippleOut {
+  0% { transform: scale(.97); opacity: 0; }
+  8% { opacity: .86; }
+  26% { opacity: .55; }
+  54% { opacity: .34; }
+  78% { opacity: .17; }
+  100% { transform: scale(2.62); opacity: 0; }
+}
+
+@keyframes rippleIn {
+  from { opacity: 0; transform: scale(.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ─────────────────────────────  Responsive  ───────────────────────────── */
+
+@media (max-width: 640px) {
+  .tool { gap: 6px; padding: 9px 11px; font-size: 11.5px; letter-spacing: .04em; }
+  .tool svg { width: 14px; height: 14px; }
+}
+
+@media (max-width: 370px) {
+  .tool { gap: 5px; padding: 8px 9px; font-size: 11px; }
+  .tool--full .tool__label { display: none; }
+}
+
+@media (hover: none) {
+  .site.is-ready .toolbar { opacity: .94; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ripple { animation: none; }
+  .ripple:nth-child(1) { opacity: .42; transform: scale(1.38); }
+  .ripple:nth-child(2) { opacity: .2; transform: scale(1.86); }
+  .ripple:nth-child(3), .ripple:nth-child(4) { display: none; }
+  .ripple-stage { animation-duration: .01ms; animation-delay: 0ms; }
+  .intro { transition-duration: .2s; }
+  .intro.is-leaving { transform: none; transition-duration: .2s; transition-delay: 0s; }
+  .tree-canvas, .toolbar, .toast, .ring-btn { transition-duration: .01ms; }
+  .ring-btn:hover, .ring-btn:focus-visible { transform: none; }
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .toolbar { background: rgba(7, 16, 29, .9); }
+  .toast { background: rgba(8, 19, 35, .96); }
+}
+
+  </style>
+</head>
+<body>
+  <div class="site" id="site" data-view="night">
+    <div class="backdrop" aria-hidden="true"></div>
+
+    <main class="experience" id="experience" aria-label="水晶圣诞树">
+      <canvas
+        class="tree-canvas"
+        id="treeCanvas"
+        tabindex="0"
+        role="img"
+        aria-label="一棵由透明冰晶颗粒生成的圣诞树。生成完成后，可左右拖动旋转，或用方向键微调角度。"></canvas>
+
+      <div class="toolbar" id="toolbar" role="group" aria-label="圣诞树操作" inert>
+        <button class="tool" id="replayBtn" type="button" title="重新播放生成动画（R）" aria-label="重播生成动画">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 12a7.4 7.4 0 1 0 2.2-5.3"/><path d="M4.3 4.7v4.4h4.4"/></svg>
+          <span>重播</span>
+        </button>
+        <button class="tool tool--gold" id="saveBtn" type="button" title="保存 1600 × 2000 透明底 PNG（S）" aria-label="保存透明底 PNG">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8v10.4m0 0-4-4m4 4 4-4"/><path d="M5 17.2v1.7c0 .8.6 1.4 1.4 1.4h11.2c.8 0 1.4-.6 1.4-1.4v-1.7"/></svg>
+          <span>透明 PNG</span>
+        </button>
+        <button class="tool" id="viewBtn" type="button" title="切换透明底预览（T）" aria-label="切换透明底预览" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.4" height="6.4" rx="1"/><rect x="13.6" y="4" width="6.4" height="6.4" rx="1"/><rect x="4" y="13.6" width="6.4" height="6.4" rx="1"/><rect x="13.6" y="13.6" width="6.4" height="6.4" rx="1"/></svg>
+          <span id="viewLabel">透明底</span>
+        </button>
+        <button class="tool tool--full" id="fullBtn" type="button" title="全屏（F）" aria-label="切换全屏">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v-5h5M19.5 9.5v-5h-5M4.5 14.5v5h5M19.5 14.5v5h-5"/></svg>
+          <span class="tool__label">全屏</span>
+        </button>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <section class="intro" id="intro" aria-labelledby="introTitle">
+      <h1 class="sr-only" id="introTitle">晶雪圣诞 · 透明冰晶圣诞树</h1>
+      <div class="intro__inner">
+        <div class="ripple-stage">
+          <i class="ripple" aria-hidden="true"></i>
+          <i class="ripple" aria-hidden="true"></i>
+          <i class="ripple" aria-hidden="true"></i>
+          <i class="ripple" aria-hidden="true"></i>
+          <button class="ring-btn" id="openTree" type="button" aria-label="点击开启水晶圣诞树">
+            <span class="ring-btn__label">开启</span>
+          </button>
+        </div>
+
+      </div>
+    </section>
+  </div>
+
+  <noscript>
+    <div class="noscript">这棵圣诞树由 JavaScript 实时绘制，请启用 JavaScript 后重新打开页面。</div>
+  </noscript>
+
+  <!-- ── 水晶圣诞树引擎（内联，单文件离线版） ── -->
+  <script>
+/*!
+ * CrystalTree · 透明冰晶圣诞树
+ * ------------------------------------------------------------------
+ * A dependency-free Canvas 2D renderer. Every crystal, ribbon, ornament
+ * and glint is generated procedurally at runtime — there are no images.
+ *
+ *   const tree = new CrystalTree(canvas, { onComplete });
+ *   tree.startGeneration();            // 生成动画
+ *   const pngBlob = await tree.exportPNG(); // 1600 × 2000 透明底 PNG
+ *
+ * The canvas is never filled with a background colour; its alpha channel
+ * stays transparent, so it can sit on top of any page or be exported.
+ * ------------------------------------------------------------------
+ */
+(function (global) {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const PI = Math.PI;
+
+  const BOTTOM = -0.86;
+  const TOP = 0.72;
+  const TREE_H = TOP - BOTTOM;
+  const BASE_R = 0.67;
+  const STAR_Y = 0.955;
+  const FOCAL = 5.2;
+  const GROW_DURATION = 4.35;
+
+  /* ─────────────────────────────  Math  ───────────────────────────── */
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+  function fract(x) { return x - Math.floor(x); }
+
+  function easeOutCubic(t) {
+    const p = 1 - t;
+    return 1 - p * p * p;
+  }
+
+  function easeOutBack(t) {
+    const c1 = 1.20158;
+    const c3 = c1 + 1;
+    const p = t - 1;
+    return 1 + c3 * p * p * p + c1 * p * p;
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+
+  function lighten(c, t) {
+    return [
+      Math.round(c[0] + (255 - c[0]) * t),
+      Math.round(c[1] + (255 - c[1]) * t),
+      Math.round(c[2] + (255 - c[2]) * t)
+    ];
+  }
+
+  function darken(c, t) {
+    return [
+      Math.round(c[0] * (1 - t)),
+      Math.round(c[1] * (1 - t)),
+      Math.round(c[2] * (1 - t))
+    ];
+  }
+
+  /* ─────────────────────────────  Palette  ───────────────────────────── */
+
+  const COLORS = {
+    white:     [236, 246, 255],
+    ice:       [154, 212, 255],
+    aqua:      [160, 238, 242],
+    lilac:     [205, 191, 255],
+    gold:      [255, 214, 143],
+    rose:      [255, 172, 194],
+    silver:    [195, 211, 231],
+    champagne: [255, 235, 198]
+  };
+  const COLOR_KEYS = Object.keys(COLORS);
+
+  const TREE_PALETTE = [
+    ['white', 0.46], ['ice', 0.24], ['aqua', 0.13], ['silver', 0.08],
+    ['lilac', 0.05], ['gold', 0.025], ['rose', 0.015]
+  ];
+  const COOL_PALETTE = [
+    ['white', 0.46], ['ice', 0.27], ['aqua', 0.14], ['silver', 0.08],
+    ['lilac', 0.045], ['gold', 0.005]
+  ];
+  const RING_PALETTE = [
+    ['white', 0.4], ['ice', 0.3], ['aqua', 0.16], ['lilac', 0.08], ['gold', 0.06]
+  ];
+  const MOTE_PALETTE = [
+    ['white', 0.42], ['ice', 0.28], ['aqua', 0.13], ['gold', 0.09], ['silver', 0.08]
+  ];
+  const MARK_MAIN_PALETTE = [
+    ['white', 0.52], ['ice', 0.23], ['aqua', 0.16], ['gold', 0.09]
+  ];
+  const MARK_GOLD_PALETTE = [
+    ['gold', 0.44], ['champagne', 0.36], ['white', 0.2]
+  ];
+  const BURST_PALETTE = [
+    ['white', 0.42], ['ice', 0.3], ['gold', 0.18], ['champagne', 0.1]
+  ];
+
+  function pickWeighted(rng, palette) {
+    const q = rng();
+    let sum = 0;
+    for (let i = 0; i < palette.length; i++) {
+      sum += palette[i][1];
+      if (q < sum) return palette[i][0];
+    }
+    return palette[palette.length - 1][0];
+  }
+
+  function pickFrom(rng, arr) {
+    return arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
+  }
+
+  function radiusAt(t) {
+    t = clamp(t, 0, 1);
+    return BASE_R * Math.pow(1 - t, 0.9);
+  }
+
+  /* ─────────────────────────────  Sprite factories  ───────────────────────────── */
+
+  // A host may supply its own canvas factory (for example, a WeChat
+  // offscreen canvas). Browsers use a plain <canvas> element.
+  let hostCanvasFactory = null;
+
+  function makeCanvas(w, h) {
+    const c = hostCanvasFactory
+      ? hostCanvasFactory(w, h)
+      : document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+
+  function starPoints(cx, cy, outer, inner, count) {
+    const pts = [];
+    for (let i = 0; i < count * 2; i++) {
+      const a = -PI / 2 + i * PI / count;
+      const r = i % 2 === 0 ? outer : inner;
+      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+    return pts;
+  }
+
+  function tracePolygon(g, pts, close) {
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+    if (close !== false) g.closePath();
+  }
+
+  function makeGrain(color) {
+    const S = 64, c = 32;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+    g.globalCompositeOperation = 'lighter';
+
+    const grad = g.createRadialGradient(c, c, 0, c, c, c);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.055, rgba(lighten(color, 0.75), 0.96));
+    grad.addColorStop(0.12, rgba(color, 0.52));
+    grad.addColorStop(0.25, rgba(color, 0.12));
+    grad.addColorStop(0.5, rgba(color, 0.025));
+    grad.addColorStop(1, rgba(color, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+
+    let rg = g.createLinearGradient(c - 9, c, c + 9, c);
+    rg.addColorStop(0, rgba(color, 0));
+    rg.addColorStop(0.5, rgba(lighten(color, 0.65), 0.55));
+    rg.addColorStop(1, rgba(color, 0));
+    g.fillStyle = rg;
+    g.fillRect(c - 9, c - 0.55, 18, 1.1);
+
+    rg = g.createLinearGradient(c, c - 9, c, c + 9);
+    rg.addColorStop(0, rgba(color, 0));
+    rg.addColorStop(0.5, rgba(lighten(color, 0.65), 0.55));
+    rg.addColorStop(1, rgba(color, 0));
+    g.fillStyle = rg;
+    g.fillRect(c - 0.55, c - 9, 1.1, 18);
+
+    return { image: cv, core: 0.13 };
+  }
+
+  function makeBokeh(color) {
+    const S = 96, c = 48, R = 36;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+    g.globalCompositeOperation = 'lighter';
+
+    const grad = g.createRadialGradient(c, c, 0, c, c, R + 8);
+    grad.addColorStop(0, rgba(color, 0.02));
+    grad.addColorStop(0.55, rgba(color, 0.035));
+    grad.addColorStop(0.78, rgba(color, 0.085));
+    grad.addColorStop(0.92, rgba(color, 0.16));
+    grad.addColorStop(1, rgba(color, 0));
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(c, c, R + 8, 0, TAU);
+    g.fill();
+
+    g.strokeStyle = rgba(lighten(color, 0.4), 0.25);
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(c, c, R - 2, 0, TAU);
+    g.stroke();
+
+    g.strokeStyle = rgba(lighten(color, 0.7), 0.16);
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.arc(c, c, R - 2.5, -2.55, -1.35);
+    g.stroke();
+
+    return { image: cv, core: 0.75 };
+  }
+
+  function makeBead(color) {
+    const S = 128, c = 64, R = 32;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+    const light = lighten(color, 0.62);
+    const deep = darken(color, 0.42);
+
+    g.globalCompositeOperation = 'lighter';
+    let grad = g.createRadialGradient(c, c, 0, c, c, 60);
+    grad.addColorStop(0, rgba(color, 0.18));
+    grad.addColorStop(0.36, rgba(color, 0.08));
+    grad.addColorStop(0.72, rgba(color, 0.02));
+    grad.addColorStop(1, rgba(color, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+
+    g.globalCompositeOperation = 'source-over';
+    grad = g.createRadialGradient(c - R * 0.38, c - R * 0.42, R * 0.06, c, c, R);
+    grad.addColorStop(0, 'rgba(255,255,255,0.96)');
+    grad.addColorStop(0.16, rgba(light, 0.78));
+    grad.addColorStop(0.42, rgba(color, 0.38));
+    grad.addColorStop(0.7, rgba(deep, 0.24));
+    grad.addColorStop(0.9, rgba(color, 0.43));
+    grad.addColorStop(1, rgba(light, 0.08));
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(c, c, R, 0, TAU);
+    g.fill();
+
+    const rim = g.createLinearGradient(c - R, c - R, c + R, c + R);
+    rim.addColorStop(0, 'rgba(255,255,255,0.86)');
+    rim.addColorStop(0.32, rgba(color, 0.3));
+    rim.addColorStop(0.7, rgba(color, 0.07));
+    rim.addColorStop(1, 'rgba(255,255,255,0.44)');
+    g.strokeStyle = rim;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(c, c, R, 0, TAU);
+    g.stroke();
+
+    g.save();
+    g.translate(c - 11, c - 12);
+    g.rotate(-0.6);
+    g.fillStyle = 'rgba(255,255,255,0.82)';
+    g.beginPath();
+    g.ellipse(0, 0, 8, 4.2, 0, 0, TAU);
+    g.fill();
+    g.restore();
+
+    g.fillStyle = 'rgba(255,255,255,0.95)';
+    g.beginPath();
+    g.arc(c - 14, c - 16, 1.8, 0, TAU);
+    g.fill();
+
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = rgba(light, 0.44);
+    g.lineWidth = 2.6;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.arc(c, c, R * 0.73, 0.32 * PI, 0.86 * PI);
+    g.stroke();
+    g.fillStyle = rgba(color, 0.3);
+    g.beginPath();
+    g.arc(c + 12, c + 11, 2.2, 0, TAU);
+    g.fill();
+
+    return { image: cv, core: 0.5 };
+  }
+
+  function makeShard(color) {
+    const S = 128, c = 64;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+
+    g.globalCompositeOperation = 'lighter';
+    const halo = g.createRadialGradient(c, c, 0, c, c, 59);
+    halo.addColorStop(0, rgba(color, 0.23));
+    halo.addColorStop(0.42, rgba(color, 0.09));
+    halo.addColorStop(1, rgba(color, 0));
+    g.fillStyle = halo;
+    g.fillRect(0, 0, S, S);
+
+    const A = [64, 14], B = [88, 48], C = [64, 114], D = [40, 48], E = [64, 62];
+    const lighter = lighten(color, 0.5);
+    const bright = lighten(color, 0.72);
+    const deep = darken(color, 0.28);
+
+    const facets = [
+      { pts: [A, B, E], col: lighter, a0: 0.32, a1: 0.7, from: E, to: B },
+      { pts: [B, C, E], col: deep, a0: 0.26, a1: 0.14, from: E, to: C },
+      { pts: [C, D, E], col: color, a0: 0.3, a1: 0.64, from: E, to: D },
+      { pts: [D, A, E], col: bright, a0: 0.34, a1: 0.76, from: E, to: A }
+    ];
+
+    g.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < facets.length; i++) {
+      const f = facets[i];
+      const grd = g.createLinearGradient(f.from[0], f.from[1], f.to[0], f.to[1]);
+      grd.addColorStop(0, rgba(f.col, f.a0 * 0.8));
+      grd.addColorStop(1, rgba(f.col, f.a1 * 0.86));
+      g.fillStyle = grd;
+      tracePolygon(g, f.pts);
+      g.fill();
+    }
+
+    g.strokeStyle = rgba(bright, 0.86);
+    g.lineWidth = 1.6;
+    g.lineJoin = 'round';
+    tracePolygon(g, [A, B, C, D]);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(255,255,255,0.34)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(E[0], E[1]); g.lineTo(B[0], B[1]);
+    g.moveTo(E[0], E[1]); g.lineTo(C[0], C[1]);
+    g.moveTo(E[0], E[1]); g.lineTo(D[0], D[1]);
+    g.moveTo(E[0], E[1]); g.lineTo(A[0], A[1]);
+    g.stroke();
+
+    g.fillStyle = 'rgba(255,255,255,0.86)';
+    g.beginPath();
+    g.ellipse(59, 38, 1.8, 5.4, -0.46, 0, TAU);
+    g.fill();
+
+    return { image: cv, core: 0.78125 };
+  }
+
+  function makeGlint(color) {
+    const S = 160, c = 80, L = 74;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+    const light = lighten(color, 0.6);
+
+    g.globalCompositeOperation = 'lighter';
+    let halo = g.createRadialGradient(c, c, 0, c, c, 79);
+    halo.addColorStop(0, rgba(lighten(color, 0.45), 0.22));
+    halo.addColorStop(0.22, rgba(color, 0.11));
+    halo.addColorStop(0.6, rgba(color, 0.03));
+    halo.addColorStop(1, rgba(color, 0));
+    g.fillStyle = halo;
+    g.fillRect(0, 0, S, S);
+
+    function drawRay(angle, len, w, alpha) {
+      g.save();
+      g.translate(c, c);
+      g.rotate(angle);
+      const grd = g.createLinearGradient(0, 0, 0, -len);
+      grd.addColorStop(0, rgba([255, 255, 255], 0.98 * alpha));
+      grd.addColorStop(0.18, rgba(light, 0.8 * alpha));
+      grd.addColorStop(0.55, rgba(color, 0.32 * alpha));
+      grd.addColorStop(1, rgba(color, 0));
+      g.fillStyle = grd;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(w, -len * 0.28, 0, -len);
+      g.quadraticCurveTo(-w, -len * 0.28, 0, 0);
+      g.fill();
+      g.restore();
+    }
+
+    drawRay(0, L, 5.2, 1);
+    drawRay(PI, L * 0.94, 5.2, 0.9);
+    drawRay(PI / 2, L * 0.94, 4.8, 0.92);
+    drawRay(-PI / 2, L * 0.86, 4.8, 0.84);
+    drawRay(PI / 4, L * 0.48, 3.2, 0.64);
+    drawRay(3 * PI / 4, L * 0.44, 3.2, 0.55);
+    drawRay(-PI / 4, L * 0.48, 3.2, 0.64);
+    drawRay(-3 * PI / 4, L * 0.44, 3.2, 0.55);
+
+    const core = g.createRadialGradient(c, c, 0, c, c, 18);
+    core.addColorStop(0, 'rgba(255,255,255,0.95)');
+    core.addColorStop(0.28, rgba(light, 0.55));
+    core.addColorStop(0.68, rgba(color, 0.14));
+    core.addColorStop(1, rgba(color, 0));
+    g.fillStyle = core;
+    g.beginPath();
+    g.arc(c, c, 18, 0, TAU);
+    g.fill();
+
+    return { image: cv, core: 0.925 };
+  }
+
+  function makeSnowflake(color) {
+    const S = 192, c = 96, arm = 72;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+    const light = lighten(color, 0.78);
+
+    g.globalCompositeOperation = 'lighter';
+    const halo = g.createRadialGradient(c, c, 0, c, c, 92);
+    halo.addColorStop(0, rgba(color, 0.17));
+    halo.addColorStop(0.36, rgba(color, 0.065));
+    halo.addColorStop(0.7, rgba(color, 0.025));
+    halo.addColorStop(1, rgba(color, 0));
+    g.fillStyle = halo;
+    g.fillRect(0, 0, S, S);
+
+    g.save();
+    g.translate(c, c);
+
+    // Soft glow pass under the crisp crystal lines.
+    g.strokeStyle = rgba(color, 0.25);
+    g.lineWidth = 5;
+    g.lineCap = 'round';
+    for (let k = 0; k < 6; k++) {
+      g.save();
+      g.rotate(k * PI / 3);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -arm);
+      g.stroke();
+      g.restore();
+    }
+
+    // Crisp six-fold snow crystal.
+    g.strokeStyle = rgba(light, 0.95);
+    g.lineWidth = 1.75;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+
+    for (let k = 0; k < 6; k++) {
+      g.save();
+      g.rotate(k * PI / 3);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -arm);
+      g.stroke();
+
+      const nodes = [0.41, 0.69];
+      for (let n = 0; n < nodes.length; n++) {
+        const y = -arm * nodes[n];
+        const len = arm * (n === 0 ? 0.27 : 0.19);
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(len * 0.866, y - len * 0.5);
+        g.moveTo(0, y);
+        g.lineTo(-len * 0.866, y - len * 0.5);
+        g.stroke();
+      }
+
+      g.fillStyle = rgba(light, 0.95);
+      g.beginPath();
+      g.moveTo(0, -arm - 5);
+      g.lineTo(4, -arm + 2);
+      g.lineTo(0, -arm + 7);
+      g.lineTo(-4, -arm + 2);
+      g.closePath();
+      g.fill();
+
+      const bTipX = arm * 0.27 * 0.866;
+      const bTipY = -arm * 0.41 - arm * 0.27 * 0.5;
+      g.fillStyle = rgba(light, 0.86);
+      g.beginPath();
+      g.arc(bTipX, bTipY, 1.9, 0, TAU);
+      g.arc(-bTipX, bTipY, 1.9, 0, TAU);
+      g.fill();
+
+      g.restore();
+    }
+
+    // Inner hexagonal lattice.
+    g.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = k * PI / 3;
+      const x = Math.sin(a) * arm * 0.32;
+      const y = -Math.cos(a) * arm * 0.32;
+      if (k === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+    g.strokeStyle = rgba(light, 0.46);
+    g.lineWidth = 1.1;
+    g.stroke();
+
+    const hp = [];
+    const hr = arm * 0.135;
+    for (let k = 0; k < 6; k++) {
+      const a = k * PI / 3 + PI / 6;
+      hp.push([Math.cos(a) * hr, Math.sin(a) * hr]);
+    }
+    tracePolygon(g, hp);
+    g.fillStyle = rgba(light, 0.22);
+    g.fill();
+    g.strokeStyle = rgba(light, 0.86);
+    g.lineWidth = 1.2;
+    g.stroke();
+
+    g.restore();
+    return { image: cv, core: 0.75 };
+  }
+
+  function makeStar5(color) {
+    const S = 160, c = 80, R = 62, r = 27;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+    const pts = starPoints(c, c, R, r, 5);
+    const light = lighten(color, 0.7);
+    const deep = darken(color, 0.3);
+
+    g.globalCompositeOperation = 'lighter';
+    const halo = g.createRadialGradient(c, c, 0, c, c, 78);
+    halo.addColorStop(0, rgba(color, 0.26));
+    halo.addColorStop(0.42, rgba(color, 0.09));
+    halo.addColorStop(1, rgba(color, 0));
+    g.fillStyle = halo;
+    g.fillRect(0, 0, S, S);
+
+    g.globalCompositeOperation = 'source-over';
+    g.save();
+    g.shadowColor = rgba(color, 0.9);
+    g.shadowBlur = 18;
+    const grd = g.createRadialGradient(c - 8, c - 10, 2, c, c, R);
+    grd.addColorStop(0, 'rgba(255,255,255,0.98)');
+    grd.addColorStop(0.35, rgba(light, 0.95));
+    grd.addColorStop(0.75, rgba(color, 0.9));
+    grd.addColorStop(1, rgba(darken(color, 0.18), 0.82));
+    g.fillStyle = grd;
+    tracePolygon(g, pts);
+    g.fill();
+    g.restore();
+
+    // Faceted crown.
+    for (let i = 0; i < 10; i++) {
+      const p1 = pts[i], p2 = pts[(i + 1) % 10];
+      g.beginPath();
+      g.moveTo(c, c);
+      g.lineTo(p1[0], p1[1]);
+      g.lineTo(p2[0], p2[1]);
+      g.closePath();
+      g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.17)' : rgba(deep, 0.12);
+      g.fill();
+    }
+
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = 1.5;
+    g.lineJoin = 'round';
+    tracePolygon(g, pts);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(255,255,255,0.24)';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 1; i < 10; i += 2) {
+      g.moveTo(c, c);
+      g.lineTo(pts[i][0], pts[i][1]);
+    }
+    g.stroke();
+
+    g.fillStyle = 'rgba(255,255,255,0.82)';
+    g.beginPath();
+    g.ellipse(67, 52, 3, 8, -0.45, 0, TAU);
+    g.fill();
+
+    return { image: cv, core: 0.775 };
+  }
+
+  function makeBell(color) {
+    const S = 160, c = 80;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+    const light = lighten(color, 0.62);
+    const deep = darken(color, 0.35);
+
+    g.globalCompositeOperation = 'lighter';
+    let halo = g.createRadialGradient(c, 84, 0, c, 84, 67);
+    halo.addColorStop(0, rgba(color, 0.19));
+    halo.addColorStop(0.42, rgba(color, 0.07));
+    halo.addColorStop(1, rgba(color, 0));
+    g.fillStyle = halo;
+    g.fillRect(0, 0, S, S);
+
+    g.globalCompositeOperation = 'source-over';
+
+    // Clapper, tucked behind the rim.
+    let grd = g.createRadialGradient(76, 127, 1, 80, 133, 13);
+    grd.addColorStop(0, 'rgba(255,255,255,0.94)');
+    grd.addColorStop(0.4, rgba(color, 0.85));
+    grd.addColorStop(1, rgba(deep, 0.55));
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(80, 133, 9.6, 0, TAU);
+    g.fill();
+
+    // Crown knob.
+    grd = g.createRadialGradient(76, 24, 1, 80, 28, 11);
+    grd.addColorStop(0, 'rgba(255,255,255,0.98)');
+    grd.addColorStop(0.55, rgba(light, 0.92));
+    grd.addColorStop(1, rgba(color, 0.72));
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(80, 28, 8.5, 0, TAU);
+    g.fill();
+    g.strokeStyle = rgba(light, 0.72);
+    g.lineWidth = 1.1;
+    g.stroke();
+
+    // Bell body.
+    function bellBody() {
+      g.beginPath();
+      g.moveTo(73, 43);
+      g.bezierCurveTo(65, 52, 64, 68, 57, 84);
+      g.bezierCurveTo(51, 97, 43, 104, 35, 110);
+      g.lineTo(33, 117);
+      g.bezierCurveTo(56, 129, 104, 129, 127, 117);
+      g.lineTo(125, 110);
+      g.bezierCurveTo(117, 104, 109, 97, 103, 84);
+      g.bezierCurveTo(96, 68, 95, 52, 87, 43);
+      g.closePath();
+    }
+
+    const body = g.createLinearGradient(32, 0, 128, 0);
+    body.addColorStop(0, rgba(light, 0.8));
+    body.addColorStop(0.22, rgba(color, 0.62));
+    body.addColorStop(0.58, rgba(deep, 0.52));
+    body.addColorStop(0.86, rgba(color, 0.7));
+    body.addColorStop(1, rgba(light, 0.5));
+
+    g.save();
+    g.shadowColor = rgba(color, 0.55);
+    g.shadowBlur = 16;
+    bellBody();
+    g.fillStyle = body;
+    g.fill();
+    g.restore();
+
+    g.strokeStyle = rgba(light, 0.82);
+    g.lineWidth = 1.4;
+    g.lineJoin = 'round';
+    bellBody();
+    g.stroke();
+
+    // Rolled rim.
+    const rim = g.createLinearGradient(33, 0, 127, 0);
+    rim.addColorStop(0, rgba(light, 0.85));
+    rim.addColorStop(0.35, rgba(color, 0.68));
+    rim.addColorStop(0.7, rgba(deep, 0.48));
+    rim.addColorStop(1, rgba(light, 0.6));
+    g.fillStyle = rim;
+    g.beginPath();
+    g.ellipse(80, 117, 47, 9.5, 0, 0, TAU);
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.68)';
+    g.lineWidth = 1.6;
+    g.stroke();
+
+    // Glassy highlights.
+    g.strokeStyle = 'rgba(255,255,255,0.64)';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(74, 52);
+    g.bezierCurveTo(66, 68, 60, 90, 48, 103);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(255,255,255,0.25)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(93, 56);
+    g.bezierCurveTo(99, 74, 104, 90, 113, 102);
+    g.stroke();
+
+    g.fillStyle = 'rgba(255,255,255,0.8)';
+    g.beginPath();
+    g.ellipse(56, 83, 1.8, 4.2, 0.4, 0, TAU);
+    g.fill();
+
+    return { image: cv, core: 0.6875 };
+  }
+
+  function makeTopStar() {
+    const S = 640, c = 320, R = 123, r = 53;
+    const cv = makeCanvas(S, S), g = cv.getContext('2d');
+
+    g.globalCompositeOperation = 'lighter';
+
+    // Wide, quiet atmosphere around the star.
+    let halo = g.createRadialGradient(c, c, 0, c, c, 316);
+    halo.addColorStop(0, 'rgba(232,246,255,0.32)');
+    halo.addColorStop(0.08, 'rgba(166,218,255,0.2)');
+    halo.addColorStop(0.22, 'rgba(123,189,255,0.085)');
+    halo.addColorStop(0.45, 'rgba(100,165,250,0.028)');
+    halo.addColorStop(1, 'rgba(80,140,240,0)');
+    g.fillStyle = halo;
+    g.fillRect(0, 0, S, S);
+
+    function drawRay(angle, len, w, alpha) {
+      g.save();
+      g.translate(c, c);
+      g.rotate(angle);
+      const grd = g.createLinearGradient(0, 0, 0, -len);
+      grd.addColorStop(0, 'rgba(255,255,255,' + (0.94 * alpha) + ')');
+      grd.addColorStop(0.13, 'rgba(196,234,255,' + (0.72 * alpha) + ')');
+      grd.addColorStop(0.42, 'rgba(124,192,255,' + (0.28 * alpha) + ')');
+      grd.addColorStop(1, 'rgba(88,158,250,0)');
+      g.fillStyle = grd;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(w, -len * 0.25, 0, -len);
+      g.quadraticCurveTo(-w, -len * 0.25, 0, 0);
+      g.fill();
+      g.restore();
+    }
+
+    drawRay(0, 314, 13, 0.9);          // up
+    drawRay(PI, 292, 13, 0.82);        // down
+    drawRay(PI / 2, 310, 11, 0.9);     // right
+    drawRay(-PI / 2, 288, 11, 0.82);   // left
+    drawRay(PI / 4, 184, 6, 0.62);
+    drawRay(-PI / 4, 184, 6, 0.62);
+    drawRay(3 * PI / 4, 172, 6, 0.54);
+    drawRay(-3 * PI / 4, 172, 6, 0.54);
+
+    // The star itself.
+    g.globalCompositeOperation = 'source-over';
+    const pts = starPoints(c, c, R, r, 5);
+    g.save();
+    g.shadowColor = 'rgba(149,211,255,0.95)';
+    g.shadowBlur = 36;
+    const grd = g.createRadialGradient(c - 12, c - 14, 4, c, c, R);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.32, 'rgba(235,248,255,0.98)');
+    grd.addColorStop(0.68, 'rgba(176,224,255,0.93)');
+    grd.addColorStop(1, 'rgba(114,180,243,0.9)');
+    g.fillStyle = grd;
+    tracePolygon(g, pts);
+    g.fill();
+    g.restore();
+
+    // Faceted planes: alternating ice-white and pale blue.
+    for (let i = 0; i < 10; i++) {
+      const p1 = pts[i], p2 = pts[(i + 1) % 10];
+      g.beginPath();
+      g.moveTo(c, c);
+      g.lineTo(p1[0], p1[1]);
+      g.lineTo(p2[0], p2[1]);
+      g.closePath();
+      g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.235)' : 'rgba(78,147,228,0.16)';
+      g.fill();
+    }
+
+    g.strokeStyle = 'rgba(255,255,255,0.93)';
+    g.lineWidth = 2.2;
+    g.lineJoin = 'round';
+    tracePolygon(g, pts);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(255,255,255,0.26)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    for (let i = 1; i < 10; i += 2) {
+      g.moveTo(c, c);
+      g.lineTo(pts[i][0], pts[i][1]);
+    }
+    g.stroke();
+
+    // White-hot heart.
+    g.globalCompositeOperation = 'lighter';
+    let core = g.createRadialGradient(c - 6, c - 8, 0, c - 6, c - 8, 64);
+    core.addColorStop(0, 'rgba(255,255,255,0.88)');
+    core.addColorStop(0.38, 'rgba(220,244,255,0.32)');
+    core.addColorStop(1, 'rgba(180,225,255,0)');
+    g.fillStyle = core;
+    g.beginPath();
+    g.arc(c - 6, c - 8, 64, 0, TAU);
+    g.fill();
+
+    return { image: cv, core: 0.384375 };
+  }
+
+  let SPRITE_CACHE = null;
+
+  function buildSprites() {
+    if (SPRITE_CACHE) return SPRITE_CACHE;
+    const s = {
+      grain: {}, bead: {}, shard: {}, glint: {}, bokeh: {},
+      snow: {}, star5: {}, bell: {}
+    };
+    for (let i = 0; i < COLOR_KEYS.length; i++) {
+      const key = COLOR_KEYS[i];
+      const col = COLORS[key];
+      s.grain[key] = makeGrain(col);
+      s.bead[key] = makeBead(col);
+      s.shard[key] = makeShard(col);
+      s.glint[key] = makeGlint(col);
+      s.bokeh[key] = makeBokeh(col);
+      s.snow[key] = makeSnowflake(col);
+      s.star5[key] = makeStar5(col);
+      s.bell[key] = makeBell(col);
+    }
+    s.topStar = makeTopStar();
+    SPRITE_CACHE = s;
+    return s;
+  }
+
+  /* ─────────────────────────────  World generation  ───────────────────────────── */
+
+  function setTwinkle(p, rng, mode, amp, fmin, fmax) {
+    p.twMode = mode;
+    p.twAmp = amp;
+    p.twFreq = lerp(fmin, fmax, rng());
+    p.twPhase = rng() * TAU;
+  }
+
+  function twinkle(p, time) {
+    if (!p.twAmp) return 1;
+    const q = Math.sin(time * p.twFreq + p.twPhase);
+    if (p.twMode === 1) {
+      const h = 0.5 + 0.5 * q;
+      return (1 - p.twAmp) + p.twAmp * h * h;
+    }
+    return 1 - p.twAmp * (0.5 - 0.5 * q);
+  }
+
+  function setForm(p, rng, delay, dur, drMin, drMax, dsMin, dsMax, dyMin, dyMax) {
+    p.tr = Math.hypot(p.x, p.z);
+    p.ta = Math.atan2(p.z, p.x);
+    p.delay = delay;
+    p.dur = dur;
+    p.dr = lerp(drMin, drMax, rng());
+    p.ds = lerp(dsMin, dsMax, rng());
+    p.dy = lerp(dyMin, dyMax, rng());
+  }
+
+  function heightDelay(y, rng, base, span, jitter) {
+    const tt = clamp((y - BOTTOM) / TREE_H, 0, 1);
+    return base + tt * span + rng() * jitter;
+  }
+
+  function addBranchParticle(world, sprites, rng, x, y, z, roll, sizeMul, alphaMul) {
+    const colorKey = pickWeighted(rng, TREE_PALETTE);
+    const p = { x: x, y: y, z: z, rot: 0, spin: 0, swayAmp: 0, swayFreq: 0, swayPhase: 0 };
+    let type;
+
+    if (roll < 0.72) {
+      type = 'grain';
+      p.size = (0.0019 + Math.pow(rng(), 1.8) * 0.0048) * sizeMul;
+      p.alpha = (0.28 + rng() * 0.42) * alphaMul;
+      setTwinkle(p, rng, 0, 0.05 + rng() * 0.22, 0.5, 2.1);
+    } else if (roll < 0.885) {
+      type = 'bead';
+      p.size = (0.0044 + Math.pow(rng(), 1.5) * 0.0054) * sizeMul;
+      p.alpha = (0.30 + rng() * 0.36) * alphaMul;
+      setTwinkle(p, rng, 0, 0.06 + rng() * 0.14, 0.5, 1.7);
+    } else if (roll < 0.94) {
+      type = 'shard';
+      p.size = (0.0080 + rng() * 0.0100) * sizeMul;
+      p.alpha = (0.34 + rng() * 0.30) * alphaMul;
+      setTwinkle(p, rng, 0, 0.06 + rng() * 0.14, 0.5, 1.8);
+      p.rot = rng() * TAU;
+      p.spin = (rng() - 0.5) * 0.14;
+      p.swayAmp = 0.035 + rng() * 0.04;
+      p.swayFreq = 0.5 + rng() * 0.6;
+      p.swayPhase = rng() * TAU;
+    } else if (roll < 0.98) {
+      type = 'glint';
+      p.size = (0.0058 + Math.pow(rng(), 1.35) * 0.0105) * sizeMul;
+      p.alpha = (0.45 + rng() * 0.35) * alphaMul;
+      setTwinkle(p, rng, 1, 0.65 + rng() * 0.23, 1.2, 3.0);
+      p.rot = (rng() - 0.5) * 0.35;
+    } else {
+      type = 'bokeh';
+      p.size = (0.012 + rng() * 0.020) * sizeMul;
+      p.alpha = (0.045 + rng() * 0.055) * alphaMul;
+      setTwinkle(p, rng, 0, 0.15, 0.4, 1.0);
+    }
+
+    p.spr = sprites[type][colorKey];
+    setForm(
+      p, rng,
+      heightDelay(y, rng, 0.035, 0.60, 0.05),
+      0.25 + rng() * 0.03,
+      0.26, 0.66, 1.35, 2.9, 0.24, 0.86
+    );
+    world.particles.push(p);
+  }
+
+  function addFillerParticle(world, sprites, rng, x, y, z, outerBoost) {
+    const coolKeys = ['white', 'ice', 'aqua', 'silver', 'lilac'];
+    const colorKey = rng() < 0.85 ? pickFrom(rng, coolKeys) : pickWeighted(rng, TREE_PALETTE);
+    const roll = rng();
+    const p = { x: x, y: y, z: z, rot: 0, spin: 0, swayAmp: 0, swayFreq: 0, swayPhase: 0 };
+    let type;
+
+    if (roll < 0.77) {
+      type = 'grain';
+      p.size = 0.0016 + Math.pow(rng(), 1.8) * 0.0042;
+      p.alpha = (0.16 + rng() * 0.30) * outerBoost;
+      setTwinkle(p, rng, 0, 0.06 + rng() * 0.2, 0.4, 1.8);
+    } else if (roll < 0.89) {
+      type = 'bead';
+      p.size = 0.0035 + Math.pow(rng(), 1.4) * 0.0045;
+      p.alpha = (0.18 + rng() * 0.30) * outerBoost;
+      setTwinkle(p, rng, 0, 0.06 + rng() * 0.14, 0.4, 1.6);
+    } else if (roll < 0.95) {
+      type = 'bokeh';
+      p.size = 0.010 + Math.pow(rng(), 1.2) * 0.016;
+      p.alpha = (0.035 + rng() * 0.055) * outerBoost;
+      setTwinkle(p, rng, 0, 0.14, 0.4, 1.0);
+    } else if (roll < 0.985) {
+      type = 'glint';
+      p.size = 0.0035 + Math.pow(rng(), 1.3) * 0.0070;
+      p.alpha = (0.30 + rng() * 0.35) * outerBoost;
+      setTwinkle(p, rng, 1, 0.62 + rng() * 0.22, 1.0, 2.7);
+      p.rot = (rng() - 0.5) * 0.35;
+    } else {
+      type = 'shard';
+      p.size = 0.006 + rng() * 0.006;
+      p.alpha = (0.24 + rng() * 0.25) * outerBoost;
+      setTwinkle(p, rng, 0, 0.06 + rng() * 0.12, 0.4, 1.4);
+      p.rot = rng() * TAU;
+      p.spin = (rng() - 0.5) * 0.1;
+    }
+
+    p.spr = sprites[type][colorKey];
+    setForm(
+      p, rng,
+      heightDelay(y, rng, 0.04, 0.60, 0.055),
+      0.245 + rng() * 0.03,
+      0.27, 0.66, 1.3, 2.9, 0.22, 0.82
+    );
+    world.particles.push(p);
+  }
+
+  function buildRibbon(sprites, rng, spec) {
+    const samples = [];
+    const marks = [];
+    const N = spec.samples;
+
+    for (let i = 0; i <= N; i++) {
+      const f = i / N;
+      const t = lerp(spec.endT, spec.startT, f);
+      const angle = spec.phase + spec.turns * TAU * (1 - f);
+      const wave = Math.sin(f * TAU * spec.turns * 2.0 + spec.phase * 1.8);
+      const radial = radiusAt(t) * 1.055 + 0.013 + 0.015 * wave;
+      const y = BOTTOM + t * TREE_H + 0.008 + 0.014 * Math.sin(f * TAU * spec.turns * 1.35 + spec.phase * 2.2);
+      const s = {
+        x: Math.cos(angle) * radial,
+        y: y,
+        z: Math.sin(angle) * radial
+      };
+      samples.push(s);
+
+      if (rng() < spec.markChance) {
+        const isGlint = rng() < 0.6;
+        const type = isGlint ? 'glint' : 'bead';
+        const colorKey = pickWeighted(rng, spec.markPalette);
+        const mark = {
+          index: i,
+          x: s.x + (rng() - 0.5) * 0.03,
+          y: s.y + (rng() - 0.5) * 0.034,
+          z: s.z + (rng() - 0.5) * 0.03,
+          spr: sprites[type][colorKey],
+          size: isGlint ? 0.0038 + rng() * 0.0065 : 0.0028 + rng() * 0.0040,
+          alpha: isGlint ? 0.48 + rng() * 0.34 : 0.40 + rng() * 0.30,
+          rot: isGlint ? (rng() - 0.5) * 0.3 : rng() * TAU,
+          spin: isGlint ? 0 : (rng() - 0.5) * 0.1
+        };
+        setTwinkle(mark, rng, isGlint ? 1 : 0, isGlint ? 0.65 + rng() * 0.22 : 0.1 + rng() * 0.15, 1.1, 3.0);
+        marks.push(mark);
+      }
+    }
+
+    return { spec: spec, samples: samples, marks: marks };
+  }
+
+  function buildWorld(sprites, detail, seed) {
+    const rng = mulberry32(seed);
+    const world = { particles: [], ornaments: [], ribbons: [], ring: [], motes: [], burst: [] };
+
+    /* 1 ─ Branches: the lacy, scalloped silhouette of the tree. */
+    const TIERS = 10;
+    for (let k = 0; k < TIERS; k++) {
+      const t = (k + 0.58) / TIERS;
+      const yBase = BOTTOM + t * TREE_H;
+      const R = radiusAt(t);
+      const branchCount = Math.max(5, Math.round(8 + 15.5 * (1 - t)));
+      const tierOffset = k * 2.39996323 + 0.35;
+      const spreadScale = 0.35 + Math.min(1, R * 1.25);
+
+      for (let j = 0; j < branchCount; j++) {
+        const theta = tierOffset + (j / branchCount) * TAU + (rng() - 0.5) * 0.17;
+        const lenFactor = 0.86 + rng() * 0.2;
+        const r1 = Math.max(R * lenFactor, 0.022);
+        const r0 = Math.max(R * 0.07, 0.012);
+        const droop = (0.035 + 0.082 * (1 - t)) * (0.82 + rng() * 0.36);
+        const yStart = yBase + 0.028 * (0.4 + 0.6 * (1 - t)) + (rng() - 0.5) * 0.025;
+        const yTip = yBase - droop + (rng() - 0.5) * 0.02;
+        const n = Math.max(5, Math.round((13 + 30 * (1 - t)) * detail * (0.84 + rng() * 0.28)));
+        const c = Math.cos(theta), s = Math.sin(theta);
+
+        for (let m = 0; m < n; m++) {
+          const u = Math.pow((m + rng() * 0.9 + 0.35) / n, 0.93);
+          const rr = r0 + (r1 - r0) * Math.pow(u, 0.86);
+          const yy = yStart + (yTip - yStart) * Math.pow(u, 1.42) +
+            Math.sin(u * PI) * 0.022 * (0.4 + 0.6 * (1 - t));
+          const lateral = (rng() + rng() - 1) * (0.012 + 0.044 * u) * spreadScale;
+          const vertical = (rng() - 0.5) * (0.020 + 0.042 * u) * spreadScale;
+          const x = rr * c - lateral * s;
+          const z = rr * s + lateral * c;
+          const y = yy + vertical;
+          const roll = rng();
+          const sizeMul = (0.78 + 0.38 * u) * (0.88 + 0.12 * (1 - t));
+          const alphaMul = (0.88 + 0.16 * u) * (roll < 0.72 ? 1 : 0.95);
+          addBranchParticle(world, sprites, rng, x, y, z, roll, sizeMul, alphaMul);
+        }
+      }
+    }
+
+    /* 2 ─ Shell haze: loose transparent dust inside and on the cone. */
+    const fillerCount = Math.round(1100 * detail);
+    for (let i = 0; i < fillerCount; i++) {
+      const t = 1 - Math.pow(rng(), 0.7);
+      const R = radiusAt(t);
+      const rNorm = Math.min(1.035, 0.5 + 0.53 * Math.pow(rng(), 0.58));
+      const rr = R * rNorm;
+      const theta = rng() * TAU;
+      const y = BOTTOM + t * TREE_H + (rng() - 0.5) * 0.055 * (0.4 + 0.6 * (1 - t));
+      const outerBoost = 0.7 + 0.3 * clamp((rNorm - 0.45) / 0.55, 0, 1);
+      addFillerParticle(world, sprites, rng, Math.cos(theta) * rr, y, Math.sin(theta) * rr, outerBoost);
+    }
+
+    /* 3 ─ A wispy apex, linking the last branch to the star. */
+    const spireCount = Math.round(70 * detail);
+    for (let i = 0; i < spireCount; i++) {
+      const f = rng();
+      const y = TOP - 0.04 + Math.pow(f, 0.9) * 0.15;
+      const rr = (0.004 + 0.017 * (1 - f * 0.7)) * Math.sqrt(rng());
+      const theta = rng() * TAU;
+      const roll = rng();
+      const colorKey = pickWeighted(rng, COOL_PALETTE);
+      const p = {
+        x: Math.cos(theta) * rr, y: y, z: Math.sin(theta) * rr,
+        rot: 0, spin: 0, swayAmp: 0, swayFreq: 0, swayPhase: 0
+      };
+      let type;
+      if (roll < 0.74) {
+        type = 'grain';
+        p.size = 0.0018 + Math.pow(rng(), 1.5) * 0.0040;
+        p.alpha = 0.28 + rng() * 0.40;
+        setTwinkle(p, rng, 0, 0.06 + rng() * 0.18, 0.6, 2.0);
+      } else if (roll < 0.9) {
+        type = 'bead';
+        p.size = 0.0032 + rng() * 0.0038;
+        p.alpha = 0.30 + rng() * 0.32;
+        setTwinkle(p, rng, 0, 0.06 + rng() * 0.12, 0.5, 1.6);
+      } else if (roll < 0.98) {
+        type = 'glint';
+        p.size = 0.0042 + rng() * 0.0070;
+        p.alpha = 0.42 + rng() * 0.34;
+        setTwinkle(p, rng, 1, 0.62 + rng() * 0.24, 1.2, 2.8);
+        p.rot = (rng() - 0.5) * 0.3;
+      } else {
+        type = 'shard';
+        p.size = 0.006 + rng() * 0.007;
+        p.alpha = 0.36 + rng() * 0.3;
+        setTwinkle(p, rng, 0, 0.06, 0.6, 1.4);
+        p.rot = rng() * TAU;
+        p.spin = (rng() - 0.5) * 0.1;
+      }
+      p.spr = sprites[type][colorKey];
+      setForm(p, rng, heightDelay(y, rng, 0.04, 0.6, 0.055), 0.24 + rng() * 0.03, 0.22, 0.5, 1.1, 2.4, 0.2, 0.7);
+      world.particles.push(p);
+    }
+
+    /* 4 ─ Base: a swirling ring of frost dust instead of a floor. */
+    const ringCount = Math.round(130 * detail);
+    for (let i = 0; i < ringCount; i++) {
+      const theta = rng() * TAU;
+      const rr = 0.3 + 0.48 * Math.pow(rng(), 0.72);
+      const colorKey = pickWeighted(rng, RING_PALETTE);
+      const roll = rng();
+      const p = {
+        r: rr, ta: theta, y: -0.925 + (rng() - 0.5) * 0.045 + 0.014 * Math.sin(theta * 3 + 0.7),
+        orbit: (0.028 + rng() * 0.062) * (i % 2 === 0 ? 1 : 0.84),
+        delay: 0.01 + rng() * 0.1,
+        dur: 0.22 + rng() * 0.035,
+        dr: 0.22 + rng() * 0.26,
+        ds: 1.0 + rng() * 1.3,
+        dy: 0.1 + rng() * 0.2,
+        rot: 0, spin: 0, swayAmp: 0, swayFreq: 0, swayPhase: 0
+      };
+      let type;
+      if (roll < 0.7) {
+        type = 'grain';
+        p.size = 0.0022 + Math.pow(rng(), 1.6) * 0.0042;
+        p.alpha = 0.25 + rng() * 0.36;
+        setTwinkle(p, rng, 0, 0.08 + rng() * 0.24, 0.5, 2.2);
+      } else if (roll < 0.84) {
+        type = 'bead';
+        p.size = 0.0038 + rng() * 0.0042;
+        p.alpha = 0.24 + rng() * 0.32;
+        setTwinkle(p, rng, 0, 0.06 + rng() * 0.14, 0.5, 1.8);
+      } else if (roll < 0.96) {
+        type = 'glint';
+        p.size = 0.0045 + rng() * 0.0080;
+        p.alpha = 0.40 + rng() * 0.36;
+        setTwinkle(p, rng, 1, 0.62 + rng() * 0.24, 1.1, 2.9);
+        p.rot = (rng() - 0.5) * 0.35;
+      } else {
+        type = 'bokeh';
+        p.size = 0.012 + rng() * 0.014;
+        p.alpha = 0.05 + rng() * 0.07;
+        setTwinkle(p, rng, 0, 0.14, 0.4, 1.0);
+      }
+      p.spr = sprites[type][colorKey];
+      world.ring.push(p);
+    }
+
+    /* 5 ─ Ornaments: crystal stars, bells, snowflakes, drops and beads. */
+    const ornamentSpecs = [
+      {
+        kind: 'bead', count: 22, min: 0.020, max: 0.032, tMin: 0.07, tMax: 0.92,
+        colors: ['ice', 'white', 'aqua', 'lilac', 'gold', 'rose', 'silver'], thread: false
+      },
+      {
+        kind: 'shard', count: 32, min: 0.023, max: 0.038, tMin: 0.055, tMax: 0.92,
+        colors: ['ice', 'white', 'aqua', 'lilac', 'gold', 'rose', 'silver'], thread: true
+      },
+      {
+        kind: 'star5', count: 24, min: 0.024, max: 0.038, tMin: 0.07, tMax: 0.93,
+        colors: ['gold', 'gold', 'champagne', 'ice', 'white', 'aqua', 'rose'], thread: true
+      },
+      {
+        kind: 'snow', count: 12, min: 0.028, max: 0.044, tMin: 0.1, tMax: 0.9,
+        colors: ['white', 'white', 'aqua', 'ice', 'lilac'], thread: false
+      },
+      {
+        kind: 'bell', count: 11, min: 0.028, max: 0.042, tMin: 0.11, tMax: 0.89,
+        colors: ['gold', 'gold', 'champagne', 'rose', 'silver'], thread: true
+      }
+    ];
+
+    let ornIndex = 0;
+    for (let si = 0; si < ornamentSpecs.length; si++) {
+      const spec = ornamentSpecs[si];
+      const count = Math.max(4, Math.round(spec.count * clamp(detail, 0.72, 1)));
+      for (let i = 0; i < count; i++) {
+        const q = (i + 0.35 + rng() * 0.5) / count;
+        const t = spec.tMin + (spec.tMax - spec.tMin) * Math.pow(q, 1.24);
+        const theta = (ornIndex * 2.39996323 + rng() * 0.7 + si * 0.45) % TAU;
+        ornIndex++;
+        const R = radiusAt(t);
+        const rr = R * (0.89 + 0.105 * rng());
+        const size = lerp(spec.min, spec.max, Math.pow(rng(), 1.45));
+        const x = Math.cos(theta) * rr;
+        const z = Math.sin(theta) * rr;
+        const y = BOTTOM + t * TREE_H - 0.025 - size * 0.3 + (rng() - 0.5) * 0.045;
+        const colorKey = pickFrom(rng, spec.colors);
+
+        const p = {
+          x: x, y: y, z: z,
+          spr: sprites[spec.kind][colorKey],
+          size: size,
+          alpha: 0.9 + rng() * 0.08,
+          rot: 0, spin: 0, swayAmp: 0, swayFreq: 0, swayPhase: 0,
+          thread: spec.thread ? 0.023 + size * 1.15 : 0
+        };
+        setTwinkle(p, rng, 0, 0.07 + rng() * 0.14, 0.55, 1.7);
+
+        if (spec.kind === 'star5') {
+          p.rot = (rng() - 0.5) * 0.34;
+          p.swayAmp = 0.06 + rng() * 0.06;
+          p.swayFreq = 0.55 + rng() * 0.4;
+          p.swayPhase = rng() * TAU;
+        } else if (spec.kind === 'bell') {
+          p.rot = (rng() - 0.5) * 0.2;
+          p.swayAmp = 0.045 + rng() * 0.045;
+          p.swayFreq = 0.65 + rng() * 0.4;
+          p.swayPhase = rng() * TAU;
+        } else if (spec.kind === 'shard' || spec.kind === 'snow') {
+          p.rot = rng() * TAU;
+          p.spin = (rng() - 0.5) * 0.15;
+          p.swayAmp = 0.025 + rng() * 0.035;
+          p.swayFreq = 0.45 + rng() * 0.55;
+          p.swayPhase = rng() * TAU;
+        }
+
+        setForm(
+          p, rng,
+          0.065 + clamp((y - BOTTOM) / TREE_H, 0, 1) * 0.58 + rng() * 0.035,
+          0.235 + rng() * 0.03,
+          0.2, 0.56, 1.2, 2.7, 0.22, 0.8
+        );
+        world.ornaments.push(p);
+      }
+    }
+
+    /* 6 ─ Two glass ribbons spiralling from root to crown. */
+    const ribbonSpecs = [
+      {
+        turns: 3.12, startT: 0.885, endT: 0.035, phase: 0.55, width: 0.0115,
+        color: [201, 231, 255], glow: [106, 187, 255], core: [252, 254, 255],
+        glowAlpha: 0.085, bodyAlpha: 0.34, coreAlpha: 0.78,
+        samples: 300, markChance: 0.3, markPalette: MARK_MAIN_PALETTE
+      },
+      {
+        turns: 2.25, startT: 0.845, endT: 0.075, phase: 2.75, width: 0.0058,
+        color: [255, 227, 180], glow: [255, 191, 116], core: [255, 247, 228],
+        glowAlpha: 0.05, bodyAlpha: 0.28, coreAlpha: 0.68,
+        samples: 180, markChance: 0.34, markPalette: MARK_GOLD_PALETTE
+      }
+    ];
+    for (let i = 0; i < ribbonSpecs.length; i++) {
+      world.ribbons.push(buildRibbon(sprites, rng, ribbonSpecs[i]));
+    }
+
+    /* 7 ─ Motes that only begin to rise once the tree is complete. */
+    const moteCount = Math.round(72 * detail);
+    for (let i = 0; i < moteCount; i++) {
+      const t = 0.09 + Math.pow(rng(), 0.86) * 0.8;
+      const R = radiusAt(t);
+      const rr = R * (0.9 + rng() * 0.36) + 0.02;
+      const isGlint = rng() < 0.34;
+      const type = isGlint ? 'glint' : 'grain';
+      const colorKey = pickWeighted(rng, MOTE_PALETTE);
+      const p = {
+        theta: rng() * TAU,
+        r: rr,
+        y: BOTTOM + t * TREE_H,
+        lift: 0.18 + rng() * 0.26,
+        life: 3.8 + rng() * 4.4,
+        phase0: rng(),
+        orbit: (rng() - 0.5) * 0.16,
+        spr: sprites[type][colorKey],
+        size: isGlint ? 0.005 + rng() * 0.007 : 0.003 + rng() * 0.0045,
+        alpha: 0.46 + rng() * 0.36,
+        rot: isGlint ? (rng() - 0.5) * 0.3 : 0,
+        spin: isGlint ? (rng() - 0.5) * 0.08 : 0
+      };
+      setTwinkle(p, rng, isGlint ? 1 : 0, isGlint ? 0.55 + rng() * 0.2 : 0.12 + rng() * 0.12, 1.0, 2.4);
+      world.motes.push(p);
+    }
+
+    /* 8 ─ A brief, belonging-to-the-star burst at the moment of completion. */
+    const burstCount = 34;
+    for (let i = 0; i < burstCount; i++) {
+      const colorKey = pickWeighted(rng, BURST_PALETTE);
+      const isGlint = rng() < 0.72;
+      const type = isGlint ? 'glint' : 'bead';
+      world.burst.push({
+        angle: (i / burstCount) * TAU + (rng() - 0.5) * 0.42,
+        speed: 0.3 + rng() * 0.46,
+        size: isGlint ? 0.009 + rng() * 0.013 : 0.006 + rng() * 0.006,
+        alpha: 0.62 + rng() * 0.34,
+        spr: sprites[type][colorKey],
+        rot: isGlint ? (rng() - 0.5) * 0.4 : rng() * TAU,
+        spin: isGlint ? 0 : (rng() - 0.5) * 0.5
+      });
+    }
+
+    world.stats = {
+      particles: world.particles.length,
+      ornaments: world.ornaments.length,
+      ring: world.ring.length,
+      motes: world.motes.length,
+      burst: world.burst.length,
+      ribbons: world.ribbons.length,
+      marks: world.ribbons.reduce(function (n, r) { return n + r.marks.length; }, 0)
+    };
+
+    return world;
+  }
+
+  /* ─────────────────────────────  Drawing helpers  ───────────────────────────── */
+
+  function computeLayout(W, H, reserveFooter) {
+    if (reserveFooter) {
+      // On screen, fit the full tree (star rays included) into the area above
+      // the bottom toolbar. The transparent PNG export keeps its own framing.
+      const topPad = Math.max(10, H * 0.022);
+      const bottomPad = 84;
+      const availH = Math.max(120, H - topPad - bottomPad);
+      const unit = Math.min((availH * 0.97) / 2.257, (W * 0.96) / 1.62);
+      return {
+        unit: unit,
+        cx: W * 0.5,
+        cy: topPad + availH * 0.5 + 0.0685 * unit
+      };
+    }
+    const unit = Math.min((H * 0.88) / 2.21, (W * 0.94) / 1.62);
+    return {
+      unit: unit,
+      cx: W * 0.5,
+      cy: H * 0.5 + 0.075 * unit
+    };
+  }
+
+  function drawWorldSprite(ctx, spr, px, py, radiusWorld, unit, persp, alpha, rotation, scale) {
+    if (alpha <= 0.002) return;
+    const sc = scale === undefined ? 1 : scale;
+    const dim = (2 * radiusWorld * unit * persp * sc) / spr.core;
+    if (dim <= 0.01) return;
+    ctx.globalAlpha = alpha > 1 ? 1 : alpha;
+    if (rotation) {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rotation);
+      ctx.drawImage(spr.image, -dim * 0.5, -dim * 0.5, dim, dim);
+      ctx.restore();
+    } else {
+      ctx.drawImage(spr.image, px - dim * 0.5, py - dim * 0.5, dim, dim);
+    }
+  }
+
+  /* ─────────────────────────────  CrystalTree  ───────────────────────────── */
+
+  class CrystalTree {
+    constructor(canvas, options) {
+      if (!canvas) throw new Error('CrystalTree: a canvas element is required.');
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d', { alpha: true });
+      if (!this.ctx) throw new Error('CrystalTree: Canvas 2D is not supported in this browser.');
+
+      options = options || {};
+      this.options = options;
+      this.duration = Number(options.duration) > 0 ? Number(options.duration) : GROW_DURATION;
+      this.reducedMotion = options.reducedMotion !== undefined
+        ? !!options.reducedMotion
+        : !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+      const coarse = !!(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
+      const detailOpt = Number(options.detail);
+      this.detail = Number.isFinite(detailOpt)
+        ? clamp(detailOpt, 0.4, 1.35)
+        : ((global.innerWidth < 640 || coarse) ? 0.78 : 1);
+      this.seed = options.seed !== undefined ? options.seed : 0x5A17C0DE;
+
+      this.sprites = buildSprites();
+      this.world = buildWorld(this.sprites, this.detail, this.seed);
+
+      this.layout = { w: 0, h: 0, dpr: 1 };
+      this._pointerTarget = { x: 0, y: 0 };
+      this._drag = {
+        active: false, x: 0, y: 0,
+        yaw: 0, yawTarget: 0, pitch: 0, pitchTarget: 0, pointerId: null
+      };
+      this.state = this._newState();
+      this._running = false;
+      this._raf = null;
+      this._last = 0;
+      this._completed = false;
+      this._frameBound = this._frame.bind(this);
+      this._onResize = this.resize.bind(this);
+      this._requestFrame = typeof options.requestAnimationFrame === 'function'
+        ? options.requestAnimationFrame
+        : function (cb) { return global.requestAnimationFrame(cb); };
+      this._cancelFrame = typeof options.cancelAnimationFrame === 'function'
+        ? options.cancelAnimationFrame
+        : function (id) { return global.cancelAnimationFrame(id); };
+      this._initialSize = {
+        width: Number(options.width) > 0 ? Number(options.width) : 0,
+        height: Number(options.height) > 0 ? Number(options.height) : 0,
+        pixelRatio: Number(options.pixelRatio) > 0 ? Number(options.pixelRatio) : 0
+      };
+
+      if (typeof global.addEventListener === 'function') {
+        global.addEventListener('resize', this._onResize);
+      }
+      if (global.ResizeObserver) {
+        this._ro = new global.ResizeObserver(this._onResize);
+        this._ro.observe(canvas);
+      }
+
+      if (this._initialSize.width && this._initialSize.height) {
+        this.resize(this._initialSize.width, this._initialSize.height, this._initialSize.pixelRatio);
+      } else {
+        this.resize();
+      }
+    }
+
+    get stats() { return this.world.stats; }
+    get progress() { return this.state.growth; }
+    get isComplete() { return this._completed && this.state.growth >= 1; }
+
+    _newState() {
+      return {
+        age: 0,
+        growth: 0,
+        idle: 0,
+        time: 0,
+        completeAge: -1,
+        pointerYaw: 0,
+        pointerPitch: 0,
+        targetPointerYaw: 0,
+        targetPointerPitch: 0,
+        dragYaw: this._drag.yaw,
+        dragPitch: this._drag.pitch,
+        yawOverride: null
+      };
+    }
+
+    /* ── Public controls ───────────────────────────────────────────── */
+
+    resize(width, height, pixelRatio) {
+      let w, h, dpr;
+      if (Number.isFinite(width) && Number.isFinite(height)) {
+        w = Math.max(1, Math.round(width));
+        h = Math.max(1, Math.round(height));
+        dpr = Number.isFinite(pixelRatio) && pixelRatio > 0
+          ? Math.min(pixelRatio, 2)
+          : Math.min(global.devicePixelRatio || 1, 2);
+      } else {
+        const rect = this.canvas.getBoundingClientRect();
+        w = Math.max(1, Math.round(rect.width || global.innerWidth || 1));
+        h = Math.max(1, Math.round(rect.height || global.innerHeight || 1));
+        dpr = Math.min(global.devicePixelRatio || 1, 2);
+      }
+      const maxPixels = 6.4e6;
+      if (w * h * dpr * dpr > maxPixels) dpr = Math.sqrt(maxPixels / (w * h));
+      const bw = Math.max(1, Math.round(w * dpr));
+      const bh = Math.max(1, Math.round(h * dpr));
+      if (bw === this.canvas.width && bh === this.canvas.height && this.layout.w === w && this.layout.h === h) return;
+      this.layout = { w: w, h: h, dpr: dpr };
+      this.canvas.width = bw;
+      this.canvas.height = bh;
+      if (this._running) this._draw();
+    }
+
+    startGeneration() {
+      this.state = this._newState();
+      this._completed = false;
+      this._running = true;
+      this._last = 0;
+      if (typeof this.options.onProgress === 'function') this.options.onProgress(0);
+      if (!this._raf) this._raf = this._requestFrame(this._frameBound);
+    }
+
+    stop() {
+      this._running = false;
+      if (this._raf) {
+        this._cancelFrame(this._raf);
+        this._raf = null;
+      }
+    }
+
+    destroy() {
+      this.stop();
+      if (typeof global.removeEventListener === 'function') {
+        global.removeEventListener('resize', this._onResize);
+      }
+      if (this._ro) this._ro.disconnect();
+    }
+
+    setPointer(nx, ny) {
+      this._pointerTarget.x = clamp(nx, -1, 1);
+      this._pointerTarget.y = clamp(ny, -1, 1);
+    }
+
+    resetPointer() {
+      this._pointerTarget.x = 0;
+      this._pointerTarget.y = 0;
+    }
+
+    beginDrag(x, y, pointerId) {
+      this._drag.active = true;
+      this._drag.x = x;
+      this._drag.y = y;
+      this._drag.pointerId = pointerId === undefined ? null : pointerId;
+      this._pointerTarget.x = 0;
+      this._pointerTarget.y = 0;
+    }
+
+    dragTo(x, y) {
+      if (!this._drag.active) return;
+      const dx = x - this._drag.x;
+      const dy = y - this._drag.y;
+      this._drag.x = x;
+      this._drag.y = y;
+      this._drag.yawTarget += dx * 0.0065;
+      this._drag.pitchTarget = clamp(this._drag.pitchTarget + dy * 0.0031, -0.1, 0.16);
+    }
+
+    endDrag() {
+      this._drag.active = false;
+      this._drag.pointerId = null;
+    }
+
+    nudgeYaw(delta) {
+      this._drag.yawTarget += delta;
+    }
+
+    /* ── Animation loop ───────────────────────────────────────────── */
+
+    _update(dt) {
+      const st = this.state;
+
+      if (st.growth < 1) {
+        const prev = st.growth;
+        st.age += dt;
+        st.time += dt;
+        st.growth = Math.min(1, st.age / this.duration);
+        if (typeof this.options.onProgress === 'function') this.options.onProgress(st.growth);
+        if (st.growth >= 1 && prev < 1) {
+          st.idle = 0;
+          st.completeAge = 0;
+          this._completed = true;
+          if (typeof this.options.onComplete === 'function') this.options.onComplete();
+        }
+      } else {
+        st.time += dt;
+        st.idle += dt;
+        st.completeAge += dt;
+      }
+
+      const pointerEase = 1 - Math.exp(-dt * 5.2);
+      const rm = this.reducedMotion ? 0.45 : 1;
+      st.targetPointerYaw = this._pointerTarget.x * 0.22 * rm;
+      st.targetPointerPitch = this._pointerTarget.y * 0.055 * rm;
+      st.pointerYaw += (st.targetPointerYaw - st.pointerYaw) * pointerEase;
+      st.pointerPitch += (st.targetPointerPitch - st.pointerPitch) * pointerEase;
+
+      const dragEase = 1 - Math.exp(-dt * 9);
+      this._drag.yaw += (this._drag.yawTarget - this._drag.yaw) * dragEase;
+      this._drag.pitch += (this._drag.pitchTarget - this._drag.pitch) * dragEase;
+      st.dragYaw = this._drag.yaw * (this.reducedMotion ? 0.55 : 1);
+      st.dragPitch = this._drag.pitch;
+    }
+
+    _frame(now) {
+      if (!this._running) {
+        this._raf = null;
+        return;
+      }
+      if (!this._last) this._last = now;
+      let dt = (now - this._last) / 1000;
+      this._last = now;
+      if (!(dt > 0)) dt = 0;
+      if (dt > 0.05) dt = 0.05;
+
+      this._update(dt);
+      this._draw();
+      this._raf = this._requestFrame(this._frameBound);
+    }
+
+    _draw() {
+      const ctx = this.ctx;
+      const w = this.layout.w, h = this.layout.h, dpr = this.layout.dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, w, h);
+      this._paint(ctx, w, h, this.state, true);
+    }
+
+    _paint(ctx, W, H, state, reserveFooter) {
+      const L = computeLayout(W, H, reserveFooter === true);
+      let yaw;
+      if (state.yawOverride !== null && state.yawOverride !== undefined) {
+        yaw = state.yawOverride;
+      } else {
+        const idleSpeed = this.reducedMotion ? 0.035 : 0.11;
+        yaw = idleSpeed * state.idle + state.pointerYaw + state.dragYaw +
+          Math.pow(1 - state.growth, 2) * 1.15;
+      }
+      const pitch = clamp((state.pointerPitch || 0) + (state.dragPitch || 0), -0.12, 0.2);
+      const view = {
+        cx: L.cx, cy: L.cy, unit: L.unit,
+        cosY: Math.cos(yaw), sinY: Math.sin(yaw),
+        cosP: Math.cos(pitch), sinP: Math.sin(pitch)
+      };
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      this._paintAuras(ctx, view, W, H, state);
+      this._paintRibbons(ctx, view, state, false);
+      this._paintParticles(ctx, view, W, H, state);
+      this._paintRing(ctx, view, W, H, state);
+      this._paintOrnaments(ctx, view, W, H, state);
+      this._paintRibbons(ctx, view, state, true);
+      this._paintMotes(ctx, view, W, H, state);
+      this._paintStar(ctx, view, W, H, state);
+
+      ctx.restore();
+    }
+
+    /* ── Aura: only a soft halo belonging to the tree, never a backdrop ── */
+
+    _paintAuras(ctx, view, W, H, state) {
+      const open = smooth(clamp(state.growth * 1.4, 0, 1));
+      if (open <= 0.002) return;
+      const cx = view.cx, cy = view.cy, unit = view.unit;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 1;
+
+      let g = ctx.createRadialGradient(cx, cy - 0.12 * unit, 0, cx, cy - 0.12 * unit, unit * 0.95);
+      g.addColorStop(0, rgba([89, 148, 236], 0.036 * open));
+      g.addColorStop(0.42, rgba([68, 120, 212], 0.018 * open));
+      g.addColorStop(0.76, rgba([55, 104, 198], 0.006 * open));
+      g.addColorStop(1, rgba([45, 92, 180], 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - unit * 1.05, cy - unit * 1.2, unit * 2.1, unit * 2.1);
+
+      // Elliptical frost pool at the root of the tree.
+      ctx.save();
+      ctx.translate(cx, cy + 0.905 * unit);
+      ctx.scale(1, 0.22);
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, unit * 0.82);
+      g.addColorStop(0, rgba([150, 205, 255], 0.075 * open));
+      g.addColorStop(0.32, rgba([90, 155, 245], 0.036 * open));
+      g.addColorStop(0.72, rgba([70, 130, 225], 0.01 * open));
+      g.addColorStop(1, rgba([60, 115, 220], 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, unit * 0.82, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    /* ── Branch grains, shell haze and apex sparkle ─────────────────── */
+
+    _paintParticles(ctx, view, W, H, state) {
+      const { cx, cy, unit, cosY, sinY, cosP, sinP } = view;
+      const time = state.time, T = state.growth;
+      const forming = T < 0.99999;
+      const parts = this.world.particles;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        let x = p.x, y = p.y, z = p.z;
+        let alpha = p.alpha, scale = 1, rot = p.rot;
+
+        if (forming) {
+          const u = (T - p.delay) / p.dur;
+          if (u <= 0) continue;
+          if (u < 1) {
+            const e = 1 - Math.pow(1 - u, 3);
+            const inv = 1 - e;
+            const rr = p.tr + p.dr * inv;
+            const aa = p.ta + p.ds * inv;
+            x = Math.cos(aa) * rr;
+            z = Math.sin(aa) * rr;
+            y = p.y + p.dy * inv;
+            const fade = u * u * (3 - 2 * u);
+            alpha *= fade;
+            scale = 0.5 + 0.5 * e;
+          }
+        }
+
+        const z0 = x * sinY + z * cosY;
+        const xr = x * cosY - z * sinY;
+        const yr = y * cosP - z0 * sinP;
+        const zr = y * sinP + z0 * cosP;
+        const persp = FOCAL / (FOCAL - zr);
+        const px = cx + xr * unit * persp;
+        const py = cy - yr * unit * persp;
+
+        const df = clamp((zr + 0.72) / 1.44, 0, 1);
+        alpha *= 0.32 + 0.68 * df;
+        alpha *= twinkle(p, time);
+        if (alpha < 0.008) continue;
+
+        if (p.spin !== 0) rot += time * p.spin;
+        if (p.swayAmp) rot += Math.sin(time * p.swayFreq + p.swayPhase) * p.swayAmp;
+
+        const dim = (2 * p.size * unit * persp * scale) / p.spr.core;
+        if (px + dim < 0 || px - dim > W || py + dim < 0 || py - dim > H) continue;
+
+        ctx.globalAlpha = alpha > 1 ? 1 : alpha;
+        if (rot) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.drawImage(p.spr.image, -dim * 0.5, -dim * 0.5, dim, dim);
+          ctx.restore();
+        } else {
+          ctx.drawImage(p.spr.image, px - dim * 0.5, py - dim * 0.5, dim, dim);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /* ── Swirling frost ring gathered around the base ───────────────── */
+
+    _paintRing(ctx, view, W, H, state) {
+      const { cx, cy, unit, cosY, sinY, cosP, sinP } = view;
+      const time = state.time, T = state.growth;
+      const forming = T < 0.99999;
+      const items = this.world.ring;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        let alpha = p.alpha, scale = 1, inv = 0;
+
+        if (forming) {
+          const u = (T - p.delay) / p.dur;
+          if (u <= 0) continue;
+          if (u < 1) {
+            const e = 1 - Math.pow(1 - u, 3);
+            inv = 1 - e;
+            alpha *= u * u * (3 - 2 * u);
+            scale = 0.5 + 0.5 * e;
+          }
+        }
+
+        const ang = p.ta + time * p.orbit + p.ds * inv;
+        const rr = p.r + p.dr * inv + 0.010 * Math.sin(time * 0.55 + p.twPhase);
+        const yy = p.y + p.dy * inv + 0.012 * Math.sin(time * 0.7 + p.twPhase * 1.7);
+        const x = Math.cos(ang) * rr;
+        const z = Math.sin(ang) * rr;
+
+        const z0 = x * sinY + z * cosY;
+        const xr = x * cosY - z * sinY;
+        const yr = yy * cosP - z0 * sinP;
+        const zr = yy * sinP + z0 * cosP;
+        const persp = FOCAL / (FOCAL - zr);
+        const px = cx + xr * unit * persp;
+        const py = cy - yr * unit * persp;
+
+        const df = clamp((zr + 0.72) / 1.44, 0, 1);
+        alpha *= 0.32 + 0.68 * df;
+        alpha *= twinkle(p, time);
+        if (alpha < 0.008) continue;
+
+        let rot = p.rot;
+        if (p.spin !== 0) rot += time * p.spin;
+
+        const dim = (2 * p.size * unit * persp * scale) / p.spr.core;
+        if (px + dim < 0 || px - dim > W || py + dim < 0 || py - dim > H) continue;
+
+        ctx.globalAlpha = alpha > 1 ? 1 : alpha;
+        if (rot) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.drawImage(p.spr.image, -dim * 0.5, -dim * 0.5, dim, dim);
+          ctx.restore();
+        } else {
+          ctx.drawImage(p.spr.image, px - dim * 0.5, py - dim * 0.5, dim, dim);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /* ── Ornaments: depth-sorted, with fine crystal threads ─────────── */
+
+    _paintOrnaments(ctx, view, W, H, state) {
+      const { cx, cy, unit, cosY, sinY, cosP, sinP } = view;
+      const time = state.time, T = state.growth;
+      const forming = T < 0.99999;
+      const items = this.world.ornaments;
+      const list = [];
+
+      for (let i = 0; i < items.length; i++) {
+        const o = items[i];
+        let x = o.x, y = o.y, z = o.z;
+        let alpha = o.alpha, scale = 1, fade = 1, e = 1;
+
+        if (forming) {
+          const u = (T - o.delay) / o.dur;
+          if (u <= 0) continue;
+          if (u < 1) {
+            e = 1 - Math.pow(1 - u, 3);
+            const inv = 1 - e;
+            const rr = o.tr + o.dr * inv;
+            const aa = o.ta + o.ds * inv;
+            x = Math.cos(aa) * rr;
+            z = Math.sin(aa) * rr;
+            y = o.y + o.dy * inv;
+            fade = u * u * (3 - 2 * u);
+            alpha *= fade;
+            scale = 0.35 + 0.65 * e;
+          }
+        }
+
+        // Resolve projection via the same camera as everything else.
+        const z0 = x * sinY + z * cosY;
+        const xr = x * cosY - z * sinY;
+        const yr = y * cosP - z0 * sinP;
+        const zr = y * sinP + z0 * cosP;
+        const persp = FOCAL / (FOCAL - zr);
+        const px = cx + xr * unit * persp;
+        const py = cy - yr * unit * persp;
+        const df = clamp((zr + 0.72) / 1.44, 0, 1);
+        alpha *= 0.36 + 0.64 * df;
+        alpha *= twinkle(o, time);
+        if (alpha < 0.012) continue;
+
+        let ax = 0, ay = 0, hasThread = false;
+        if (o.thread > 0 && e > 0.35) {
+          // Thread anchor stays upright in tree space, so it sways with the tree.
+          const tx = o.x, ty = o.y + o.thread, tz = o.z;
+          const tz0 = tx * sinY + tz * cosY;
+          const txr = tx * cosY - tz * sinY;
+          const tyr = ty * cosP - tz0 * sinP;
+          const tzr = ty * sinP + tz0 * cosP;
+          const tpersp = FOCAL / (FOCAL - tzr);
+          ax = cx + txr * unit * tpersp;
+          ay = cy - tyr * unit * tpersp;
+          hasThread = true;
+        }
+
+        const rot = o.rot + time * o.spin +
+          (o.swayAmp ? Math.sin(time * o.swayFreq + o.swayPhase) * o.swayAmp : 0);
+
+        list.push({
+          px: px, py: py, zr: zr, persp: persp, alpha: alpha, rot: rot, scale: scale,
+          df: df, fade: fade, o: o, ax: ax, ay: ay, hasThread: hasThread
+        });
+      }
+
+      list.sort(function (a, b) { return a.zr - b.zr; });
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        const o = it.o;
+
+        if (it.hasThread) {
+          ctx.globalAlpha = 1;
+          const ta = 0.36 * it.df * Math.min(1, it.fade * 1.15);
+          ctx.strokeStyle = rgba([210, 235, 255], ta);
+          ctx.lineWidth = Math.max(0.55, 0.72 * it.persp);
+          ctx.beginPath();
+          ctx.moveTo(it.ax, it.ay);
+          ctx.lineTo(it.px, it.py);
+          ctx.stroke();
+
+          ctx.fillStyle = rgba([238, 248, 255], Math.min(1, ta * 1.4));
+          ctx.beginPath();
+          ctx.arc(it.ax, it.ay, Math.max(0.7, 1.15 * it.persp), 0, TAU);
+          ctx.fill();
+        }
+
+        drawWorldSprite(ctx, o.spr, it.px, it.py, o.size, unit, it.persp, it.alpha, it.rot, it.scale);
+      }
+
+      ctx.restore();
+    }
+
+    /* ── Glass ribbons, their sparkles, and their growing tip ───────── */
+
+    _paintRibbons(ctx, view, state, frontPass) {
+      const reveal = smooth(clamp((state.growth - 0.012) / 0.82, 0, 1));
+      if (reveal <= 0) return;
+
+      const { cx, cy, unit, cosY, sinY, cosP, sinP } = view;
+      const time = state.time;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      for (let ri = 0; ri < this.world.ribbons.length; ri++) {
+        const ribbon = this.world.ribbons[ri];
+        const sp = ribbon.spec;
+        const S = ribbon.samples;
+        const N = S.length - 1;
+        const lastFloat = reveal * N;
+        const last = Math.min(N, Math.floor(lastFloat));
+        if (last < 1) continue;
+
+        const arr = new Array(last + 1);
+        for (let i = 0; i <= last; i++) {
+          const s = S[i];
+          const z0 = s.x * sinY + s.z * cosY;
+          const xr = s.x * cosY - s.z * sinY;
+          const yr = s.y * cosP - z0 * sinP;
+          const zr = s.y * sinP + z0 * cosP;
+          const persp = FOCAL / (FOCAL - zr);
+          arr[i] = {
+            px: cx + xr * unit * persp,
+            py: cy - yr * unit * persp,
+            zr: zr, persp: persp
+          };
+        }
+
+        // Stroke a continuous run of segments, in three glass-like layers.
+        const flush = function (a, b) {
+          if (b - a < 1) return;
+          let dfSum = 0, perspSum = 0;
+          for (let j = a; j <= b; j++) {
+            dfSum += clamp((arr[j].zr + 0.72) / 1.44, 0, 1);
+            perspSum += arr[j].persp;
+          }
+          const count = b - a + 1;
+          const df = dfSum / count;
+          const persp = perspSum / count;
+          const depthFade = 0.2 + 0.8 * df;
+          const width = sp.width * unit * persp;
+
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.moveTo(arr[a].px, arr[a].py);
+          for (let j = a + 1; j <= b; j++) ctx.lineTo(arr[j].px, arr[j].py);
+
+          ctx.lineWidth = width * 3.4;
+          ctx.strokeStyle = rgba(sp.glow, Math.min(1, sp.glowAlpha * depthFade));
+          ctx.stroke();
+
+          ctx.lineWidth = width;
+          ctx.strokeStyle = rgba(sp.color, Math.min(1, sp.bodyAlpha * depthFade));
+          ctx.stroke();
+
+          ctx.lineWidth = Math.max(0.5, width * 0.34);
+          ctx.strokeStyle = rgba(sp.core, Math.min(1, sp.coreAlpha * depthFade));
+          ctx.stroke();
+        };
+
+        let start = -1;
+        for (let i = 0; i < last; i++) {
+          const front = (arr[i].zr + arr[i + 1].zr) * 0.5 >= 0;
+          const match = front === frontPass;
+          if (match) {
+            if (start < 0) start = i;
+          } else if (start >= 0) {
+            flush(start, i);
+            start = -1;
+          }
+        }
+        if (start >= 0) flush(start, last);
+
+        if (frontPass) {
+          // Bright particles caught inside the glass ribbon.
+          for (let mi = 0; mi < ribbon.marks.length; mi++) {
+            const m = ribbon.marks[mi];
+            if (m.index > lastFloat + 0.001) continue;
+            const z0 = m.x * sinY + m.z * cosY;
+            const xr = m.x * cosY - m.z * sinY;
+            const yr = m.y * cosP - z0 * sinP;
+            const zr = m.y * sinP + z0 * cosP;
+            const persp = FOCAL / (FOCAL - zr);
+            const px = cx + xr * unit * persp;
+            const py = cy - yr * unit * persp;
+            const df = clamp((zr + 0.72) / 1.44, 0, 1);
+            let alpha = m.alpha * (0.38 + 0.62 * df) * twinkle(m, time);
+            if (alpha < 0.01) continue;
+            drawWorldSprite(ctx, m.spr, px, py, m.size, unit, persp, alpha, m.rot + time * m.spin, 1);
+          }
+
+          // The glint that leads the ribbon as it is drawn into being.
+          if (reveal < 0.998) {
+            const p = arr[last];
+            const df = clamp((p.zr + 0.72) / 1.44, 0, 1);
+            const leadAlpha = (0.6 + 0.28 * Math.sin(time * 9 + sp.phase)) * (0.55 + 0.45 * df);
+            drawWorldSprite(ctx, this.sprites.glint.white, p.px, p.py, 0.014, unit, p.persp, leadAlpha, time * 0.35, 1);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /* ── Motes rising only after the tree is fully formed ───────────── */
+
+    _paintMotes(ctx, view, W, H, state) {
+      if (state.growth < 0.99999 || state.idle <= 0.02) return;
+      const fadeIn = smooth(clamp(state.idle / 0.8, 0, 1));
+      if (fadeIn <= 0) return;
+
+      const { cx, cy, unit, cosY, sinY, cosP, sinP } = view;
+      const time = state.time, idle = state.idle;
+      const items = this.world.motes;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = 0; i < items.length; i++) {
+        const m = items[i];
+        const k = fract(m.phase0 + idle / m.life);
+        const env = Math.pow(Math.sin(PI * k), 1.35);
+        if (env <= 0.01) continue;
+
+        const ang = m.theta + idle * m.orbit + 0.045 * Math.sin(idle * 0.4 + m.phase0 * TAU);
+        const rr = m.r + 0.05 * k + 0.012 * Math.sin(idle * 0.9 + m.twPhase);
+        const yy = m.y + m.lift * (k - 0.15) + 0.012 * Math.sin(idle * 0.8 + m.twPhase);
+        const x = Math.cos(ang) * rr;
+        const z = Math.sin(ang) * rr;
+
+        const z0 = x * sinY + z * cosY;
+        const xr = x * cosY - z * sinY;
+        const yr = yy * cosP - z0 * sinP;
+        const zr = yy * sinP + z0 * cosP;
+        const persp = FOCAL / (FOCAL - zr);
+        const px = cx + xr * unit * persp;
+        const py = cy - yr * unit * persp;
+
+        const df = clamp((zr + 0.72) / 1.44, 0, 1);
+        let alpha = m.alpha * env * fadeIn * (0.4 + 0.6 * df) * twinkle(m, time);
+        if (alpha < 0.01) continue;
+
+        const rot = m.rot + time * m.spin;
+        const dim = (2 * m.size * unit * persp) / m.spr.core;
+        if (px + dim < 0 || px - dim > W || py + dim < 0 || py - dim > H) continue;
+
+        ctx.globalAlpha = alpha > 1 ? 1 : alpha;
+        if (rot) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.drawImage(m.spr.image, -dim * 0.5, -dim * 0.5, dim, dim);
+          ctx.restore();
+        } else {
+          ctx.drawImage(m.spr.image, px - dim * 0.5, py - dim * 0.5, dim, dim);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /* ── The crown star and its completion burst ────────────────────── */
+
+    _paintStar(ctx, view, W, H, state) {
+      const T = state.growth;
+      if (T <= 0.8) return;
+
+      const su = clamp((T - 0.8) / 0.2, 0, 1);
+      const time = state.time;
+      const enter = easeOutBack(su);
+      const pulse = 1 + 0.028 * Math.sin(time * 1.35) + 0.015 * Math.sin(time * 2.7 + 0.8);
+      const burst = state.completeAge >= 0 ? Math.exp(-state.completeAge * 2.2) : 0;
+      const scale = Math.max(0.001, enter * pulse * (1 + burst * 0.16));
+
+      const zr = STAR_Y * view.sinP;
+      const persp = FOCAL / (FOCAL - zr);
+      const px = view.cx;
+      const py = view.cy - STAR_Y * view.cosP * view.unit * persp;
+      const alpha = clamp(su * 1.8, 0, 1);
+      const rot = Math.sin(time * 0.33) * 0.03 + (1 - su) * 0.55;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      if (su > 0.25) {
+        const glintA = clamp((su - 0.25) / 0.5, 0, 1) * (0.22 + 0.055 * Math.sin(time * 1.9));
+        drawWorldSprite(ctx, this.sprites.glint.white, px, py, 0.12, view.unit, persp, glintA, time * 0.045, 1 + burst * 0.22);
+      }
+
+      drawWorldSprite(ctx, this.sprites.topStar, px, py, 0.095, view.unit, persp, alpha, rot, scale);
+
+      if (state.completeAge >= 0 && state.completeAge < 1.45) {
+        const k = state.completeAge / 1.45;
+        const ee = 1 - Math.pow(1 - k, 3);
+        const fade = (1 - k) * (1 - k);
+        const burstItems = this.world.burst;
+        for (let i = 0; i < burstItems.length; i++) {
+          const b = burstItems[i];
+          const rad = 0.055 + b.speed * ee;
+          const bx = px + Math.cos(b.angle) * rad * view.unit;
+          const by = py + Math.sin(b.angle) * rad * view.unit * 0.84 +
+            0.02 * rad * view.unit * Math.sin(time * 3 + b.rot);
+          const ba = Math.min(1, fade * b.alpha);
+          if (ba < 0.01) continue;
+          drawWorldSprite(ctx, b.spr, bx, by, b.size * (0.8 + 0.4 * (1 - k)), view.unit, 1, ba, b.rot + time * b.spin, 1);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /* ── Export a genuinely transparent PNG ─────────────────────────── */
+
+    // Draw a completed tree directly into any Canvas 2D context, at any size.
+    // Hosts without HTMLCanvasElement#toBlob (such as WeChat) can use this
+    // together with their own canvas export API.
+    renderStill(ctx, width, height, options) {
+      options = options || {};
+      width = Math.max(64, Math.round(width || 1600));
+      height = Math.max(64, Math.round(height || 2000));
+
+      const state = this._newState();
+      state.growth = 1;
+      state.age = this.duration + 20;
+      state.idle = 18;
+      state.time = options.time !== undefined ? options.time : 18.6;
+      state.completeAge = 10;
+      state.yawOverride = options.yaw !== undefined ? options.yaw : 0.2;
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, width, height);
+      this._paint(ctx, width, height, state);
+    }
+
+    exportPNG(options) {
+      options = options || {};
+      const width = Math.max(64, Math.round(options.width || 1600));
+      const height = Math.max(64, Math.round(options.height || 2000));
+      const cv = makeCanvas(width, height);
+      const ctx = cv.getContext('2d', { alpha: true });
+      if (!ctx) return Promise.reject(new Error('Canvas 2D is not available.'));
+      this.renderStill(ctx, width, height, options);
+
+      return new Promise(function (resolve, reject) {
+        try {
+          cv.toBlob(function (blob) {
+            if (blob) resolve(blob);
+            else reject(new Error('PNG export failed.'));
+          }, 'image/png');
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+  }
+
+  // Install a canvas factory before constructing a tree when running outside
+  // a browser (WeChat Mini Program offscreen canvases, custom hosts, tests).
+  CrystalTree.setCanvasFactory = function (factory) {
+    hostCanvasFactory = typeof factory === 'function' ? factory : null;
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = CrystalTree;
+  global.CrystalTree = CrystalTree;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
+  </script>
+  <!-- ── 页面交互（内联，单文件离线版） ── -->
+  <script>
+/* Crystal Christmas · 前端交互
+ * ------------------------------------------------------------------
+ * 开场封面 → 点击即开 → 生成动画 → 可旋转 / 重播 / 透明底预览 / 导出 PNG。
+ * 所有绘制与导出都来自 crystal-tree.js，本文件只负责界面与输入。
+ */
+(function () {
+  'use strict';
+
+  const $ = function (id) { return document.getElementById(id); };
+
+  const site = $('site');
+  const canvas = $('treeCanvas');
+  const intro = $('intro');
+  const openBtn = $('openTree');
+  const toolbar = $('toolbar');
+  const replayBtn = $('replayBtn');
+  const saveBtn = $('saveBtn');
+  const viewBtn = $('viewBtn');
+  const viewLabel = $('viewLabel');
+  const fullBtn = $('fullBtn');
+  const fullLabel = fullBtn.querySelector('.tool__label');
+  const toastEl = $('toast');
+
+  const state = {
+    opened: false,
+    generating: false,
+    ready: false,
+    exporting: false,
+    dragging: false,
+    draggingId: null,
+    progress: -1,
+    openedAt: 0,
+    hideIntroTimer: 0,
+    toastTimer: 0
+  };
+
+  const ringLabel = intro.querySelector('.ring-btn__label');
+
+  function disableIntro(message) {
+    if (ringLabel) ringLabel.textContent = '不可用';
+    if (openBtn) {
+      openBtn.disabled = true;
+      openBtn.title = message;
+      openBtn.setAttribute('aria-label', message);
+    }
+  }
+
+  if (!window.CrystalTree) {
+    disableIntro('当前浏览器未能载入绘制程序，请换用新版 Chrome、Edge 或 Safari。');
+    return;
+  }
+
+  let tree;
+  try {
+    tree = new window.CrystalTree(canvas, {
+      onProgress: handleProgress,
+      onComplete: handleComplete
+    });
+  } catch (err) {
+    disableIntro('当前浏览器无法创建画布，请换用新版 Chrome、Edge 或 Safari。');
+    if (window.console) console.error(err);
+    return;
+  }
+
+  /* ─────────────────────────────  生成状态  ───────────────────────────── */
+
+  function handleProgress(g) {
+    const p = Math.max(0, Math.min(1, Number(g) || 0));
+    state.progress = p;
+    if (state.generating) {
+      site.classList.toggle('is-generating', p < 1);
+    }
+  }
+
+  function handleComplete() {
+    state.generating = false;
+    state.ready = true;
+    site.classList.remove('is-generating');
+    site.classList.add('is-ready', 'has-entered');
+    toolbar.inert = false;
+    toolbar.removeAttribute('inert');
+    handleProgress(1);
+    toast('星光长成了圣诞树 · 左右拖动可以旋转');
+  }
+
+  /* ─────────────────────────────  提示条  ───────────────────────────── */
+
+  function hideToast() {
+    window.clearTimeout(state.toastTimer);
+    toastEl.classList.remove('is-visible');
+  }
+
+  function toast(message, duration) {
+    if (!message) return;
+    window.clearTimeout(state.toastTimer);
+    toastEl.textContent = message;
+    toastEl.classList.add('is-visible');
+    state.toastTimer = window.setTimeout(function () {
+      toastEl.classList.remove('is-visible');
+    }, duration || 2600);
+  }
+
+  /* ─────────────────────────────  开场 · 点击即开  ───────────────────────────── */
+
+  function openTree() {
+    if (state.opened) return;
+    state.opened = true;
+    state.generating = true;
+    state.ready = false;
+    state.openedAt = window.performance.now();
+    hideToast();
+
+    // 让开场封面淡出并放大；整块封面都能点，按钮提供键盘与读屏语义。
+    intro.classList.add('is-leaving');
+    intro.setAttribute('inert', '');
+    intro.setAttribute('aria-hidden', 'true');
+
+    site.classList.add('is-open', 'has-entered', 'is-generating');
+    site.classList.remove('is-ready');
+
+    handleProgress(0);
+    tree.startGeneration();
+
+    window.clearTimeout(state.hideIntroTimer);
+    state.hideIntroTimer = window.setTimeout(function () {
+      intro.hidden = true;
+    }, 980);
+
+    window.setTimeout(function () {
+      try { canvas.focus({ preventScroll: true }); } catch (_) { canvas.focus(); }
+    }, 60);
+  }
+
+  intro.addEventListener('click', function () {
+    openTree();
+  });
+
+  /* ─────────────────────────────  重播 & 导出 & 视图  ───────────────────────────── */
+
+  function replay() {
+    if (!state.opened) return;
+    if (state.generating || state.exporting) return;
+    state.generating = true;
+    state.ready = false;
+    site.classList.remove('is-ready');
+    site.classList.add('is-generating', 'has-entered');
+    toolbar.inert = true;
+    toolbar.setAttribute('inert', '');
+    handleProgress(0);
+    tree.startGeneration();
+    hideToast();
+  }
+
+  function savePNG() {
+    if (!state.ready) {
+      toast('等星光落定，再保存透明底图片');
+      return;
+    }
+    if (state.exporting) return;
+    state.exporting = true;
+    saveBtn.classList.add('is-busy');
+    saveBtn.setAttribute('aria-busy', 'true');
+    toast('正在折取这棵树的透明底 PNG…', 1800);
+
+    tree.exportPNG({ width: 1600, height: 2000 }).then(function (blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'crystal-christmas-tree.png';
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+      toast('已保存透明底 PNG · 1600 × 2000', 3200);
+    }).catch(function (err) {
+      if (window.console) console.error(err);
+      toast('导出没有成功，请再试一次');
+    }).then(function () {
+      state.exporting = false;
+      saveBtn.classList.remove('is-busy');
+      saveBtn.removeAttribute('aria-busy');
+    });
+  }
+
+  function toggleView() {
+    if (!state.opened) return;
+    const checker = site.dataset.view !== 'checker';
+    site.dataset.view = checker ? 'checker' : 'night';
+    viewBtn.setAttribute('aria-pressed', checker ? 'true' : 'false');
+    viewLabel.textContent = checker ? '暗夜' : '透明底';
+    toast(checker
+      ? '棋盘格只是透明预览 · 导出的 PNG 不带任何背景'
+      : '回到暗夜 · 圣诞树依然是透明的');
+  }
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function toggleFullscreen() {
+    if (!state.opened) return;
+    const root = document.documentElement;
+    try {
+      if (isFullscreen()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) {
+          const p = exit.call(document);
+          if (p && p.catch) p.catch(function () {});
+        }
+      } else {
+        const req = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (!req) {
+          toast('当前浏览器不支持全屏');
+          return;
+        }
+        const p = req.call(root);
+        if (p && p.catch) {
+          p.catch(function () { toast('这个页面现在无法全屏'); });
+        }
+      }
+    } catch (_) {
+      toast('这个页面现在无法全屏');
+    }
+  }
+
+  function syncFullscreenState() {
+    const on = isFullscreen();
+    fullBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fullBtn.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
+    fullBtn.title = on ? '退出全屏（F）' : '全屏（F）';
+    if (fullLabel) fullLabel.textContent = on ? '退出' : '全屏';
+  }
+
+  document.addEventListener('fullscreenchange', syncFullscreenState);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenState);
+
+  replayBtn.addEventListener('click', replay);
+  saveBtn.addEventListener('click', savePNG);
+  viewBtn.addEventListener('click', toggleView);
+  fullBtn.addEventListener('click', toggleFullscreen);
+
+  /* ─────────────────────────────  Canvas 指针：拖拽旋转 / 悬停微动  ───────────────────────────── */
+
+  function relativePointer(e) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { x: 0, y: 0 };
+    return {
+      x: ((e.clientX - rect.left) / rect.width - 0.5) * 2,
+      y: ((e.clientY - rect.top) / rect.height - 0.5) * 2
+    };
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!state.ready) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (state.dragging) return;
+
+    state.dragging = true;
+    state.draggingId = e.pointerId;
+    site.classList.add('is-dragging');
+    tree.beginDrag(e.clientX, e.clientY, e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    if (!state.ready) return;
+    if (state.dragging) {
+      if (e.pointerId !== state.draggingId) return;
+      tree.dragTo(e.clientX, e.clientY);
+      e.preventDefault();
+      return;
+    }
+    if (e.pointerType === 'mouse') {
+      const p = relativePointer(e);
+      tree.setPointer(p.x, p.y);
+    }
+  });
+
+  function stopDrag(e) {
+    if (!state.dragging) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== state.draggingId) return;
+    const pointerId = state.draggingId;
+    state.dragging = false;
+    state.draggingId = null;
+    site.classList.remove('is-dragging');
+    tree.endDrag();
+    if (pointerId !== null) {
+      try {
+        if (canvas.hasPointerCapture && canvas.hasPointerCapture(pointerId)) {
+          canvas.releasePointerCapture(pointerId);
+        }
+      } catch (_) {}
+    }
+    if (!e || e.pointerType !== 'mouse') tree.resetPointer();
+  }
+
+  canvas.addEventListener('pointerup', stopDrag);
+  canvas.addEventListener('pointercancel', stopDrag);
+  canvas.addEventListener('lostpointercapture', stopDrag);
+
+  canvas.addEventListener('pointerleave', function () {
+    if (!state.dragging) tree.resetPointer();
+  });
+
+  canvas.addEventListener('contextmenu', function (e) {
+    if (state.ready) e.preventDefault();
+  });
+
+  function releasePointerState() {
+    if (state.dragging) stopDrag();
+    tree.resetPointer();
+  }
+
+  window.addEventListener('blur', releasePointerState);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) releasePointerState();
+  });
+
+  /* ─────────────────────────────  键盘  ───────────────────────────── */
+
+  function isTypingTarget(target) {
+    if (!target || !target.tagName) return false;
+    const tag = target.tagName.toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (isTypingTarget(e.target)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (!state.opened) {
+      if (e.code === 'Enter' || e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openTree();
+      }
+      return;
+    }
+
+    const code = e.code;
+
+    if (code === 'ArrowLeft' || code === 'ArrowRight') {
+      if (!state.ready) return;
+      e.preventDefault();
+      tree.nudgeYaw(code === 'ArrowLeft' ? -0.18 : 0.18);
+      return;
+    }
+
+    if (e.repeat) return;
+
+    if (code === 'KeyR' || e.key === 'r' || e.key === 'R') {
+      replay();
+    } else if (code === 'KeyS' || e.key === 's' || e.key === 'S') {
+      savePNG();
+    } else if (code === 'KeyT' || e.key === 't' || e.key === 'T') {
+      toggleView();
+    } else if (code === 'KeyF' || e.key === 'f' || e.key === 'F') {
+      toggleFullscreen();
+    }
+  });
+
+  syncFullscreenState();
+
+  /* ─────────────────────────────  调试与自动化入口  ───────────────────────────── */
+
+  window.crystalChristmas = {
+    tree: tree,
+    state: state,
+    open: openTree,
+    replay: replay,
+    savePNG: savePNG,
+    toggleView: toggleView,
+    toggleFullscreen: toggleFullscreen,
+    toast: toast,
+    elements: {
+      site: site, intro: intro, openBtn: openBtn, canvas: canvas,
+      toolbar: toolbar, replayBtn: replayBtn, saveBtn: saveBtn, viewBtn: viewBtn,
+      viewLabel: viewLabel, fullBtn: fullBtn, toast: toastEl
+    }
+  };
+})();
+
+  </script>
+</body>
+</html>
